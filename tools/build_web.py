@@ -27,7 +27,7 @@ VERSION_RE = re.compile(r'#define TUNNEL_VERSION "([0-9]+\.[0-9]+\.[0-9]+(?:-bet
 GUIDES = ("USER_GUIDE", "UI_GUIDE", "HARDWARE", "WEB_FLASHER", "RECOVERY",
           "EXPORTS", "RECON", "THIRD_PARTY", "VALIDATION", "LOG_FORMAT",
           "ARCHITECTURE", "TEST_CHECKLIST", "GPS_DIAGNOSTICS", "LORA", "RELINKING", "REGIONS",
-          "COMBINED_MESH", "COMBINED_MESH_VALIDATION", "RELEASE_0_5_0", "RELEASE_0_6_0", "MESSAGING")
+          "COMBINED_MESH", "COMBINED_MESH_VALIDATION", "RELEASE_0_5_0", "RELEASE_0_6_0", "RELEASE_0_6_1", "MESSAGING")
 
 
 import sys
@@ -427,7 +427,10 @@ def build(args):
         (target_dir / "style.css").write_bytes(site_sources["web/style.css"])
         (target_dir / "LICENSE.txt").write_bytes(sources["LICENSE"])
         (target_dir / "index.html").write_text('<!doctype html><meta charset="utf-8"><a href="../../index.html#install">Choose hardware and install LORA Tunnel</a>', encoding="utf-8")
-        render_guides(sources, target_dir, release["version"], release["source_commit"], github)
+        if release["version"] == site["version"]:
+            render_guides(site_sources, target_dir, site["version"], site["source_commit"], github)
+        else:
+            render_guides(sources, target_dir, release["version"], release["source_commit"], github)
         if release["target"] == TARGET:
             # Existing integration URLs keep their Heltec-only contract.
             legacy_manifest = json.loads(json.dumps(manifest))
