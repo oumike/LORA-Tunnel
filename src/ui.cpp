@@ -64,8 +64,12 @@ uint32_t bootAt = 0, paintedAt = 0;
 constexpr int LAYOUT_WIDTH=240, LAYOUT_HEIGHT=320;
 #if defined(LORA_TUNNEL_WIO_L2_PRO)
 constexpr int FRAME_WIDTH=320, FRAME_HEIGHT=240;
+constexpr char NAV_HELP[]="WAKE: MOVE  U/B: SELECT / HOLD BACK";
+constexpr char WAKE_HELP[]="Press U/B to wake the device.";
 #else
 constexpr int FRAME_WIDTH=240, FRAME_HEIGHT=320;
+constexpr char NAV_HELP[]="KEY: MOVE  USER: SELECT / HOLD BACK";
+constexpr char WAKE_HELP[]="Press USER to wake the device.";
 #endif
 constexpr int px(int x) {return x*FRAME_WIDTH/LAYOUT_WIDTH;}
 constexpr int py(int y) {return y*FRAME_HEIGHT/LAYOUT_HEIGHT;}
@@ -154,7 +158,7 @@ void heading(const char* subtitle) {
 }
 
 void splash() {
-  heading("BETA / " TUNNEL_VERSION);
+  heading("FIRMWARE / " TUNNEL_VERSION);
   const size_t size = logoEnd - logoStart;
   if (size > 24) {
     const uint32_t width = (uint32_t{logoStart[16]} << 24) |
@@ -227,7 +231,7 @@ void home(const ui::Model& m) {
   if (m.notice[0]) label(m.notice, 9, 280, AMBER, 1, 37);
   else label(m.running ? "Capture continues while on Home." : "Choose a mode, then start a session.",
              9, 280, MUTED, 1, 37);
-  label(m.buttons_enabled ? "KEY: MOVE  USER: SELECT / HOLD BACK" : "TOUCH CONTROL / BUTTONS OFF", 9, 300, MUTED, 1, 37);
+  label(m.buttons_enabled ? NAV_HELP : "TOUCH CONTROL / BUTTONS OFF", 9, 300, MUTED, 1, 37);
 }
 
 void wardriver(const ui::Model& m) {
@@ -500,7 +504,7 @@ void powerPopup(const ui::Model& m) {
   label(m.shutting_down?"SAVING + SHUTTING DOWN":"POWER OFF?",17,87,AMBER,1,35);
   label("Stop capture and save the session",17,113,WHITE,1,34);
   label("before entering low-power sleep.",17,129,WHITE,1,34);
-  label("Press USER to wake the device.",17,155,CYAN,1,34);
+  label(WAKE_HELP,17,155,CYAN,1,34);
   label("Hardware POWER is independent.",17,173,MUTED,1,34);
   if(m.shutdown_error[0]) label(m.shutdown_error,17,194,AMBER,1,34);
   if(m.shutting_down) {

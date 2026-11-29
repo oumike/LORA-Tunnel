@@ -314,8 +314,8 @@ bool loadConfig() {
     messaging::parseSettings(document.as<JsonVariantConst>(),config.messages);
     auto radio = document["lora"];
     config.lna = radio["lna"] | false;
-#if defined(LORA_TUNNEL_CARDPUTER_ADV)
-    config.lna=false; // U214 has no selectable Heltec FEM/LNA.
+#if defined(LORA_TUNNEL_CARDPUTER_ADV) || defined(LORA_TUNNEL_WIO_L2_PRO)
+    config.lna=false; // Neither module has the Heltec board's selectable external LNA.
 #endif
     parseMeshKeys(radio,config.mesh_keys,config.mesh_key_count,config.decode_public);
     parseMeshCoreKeys(radio,config.meshcore_keys,config.meshcore_key_count);
