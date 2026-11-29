@@ -11,10 +11,10 @@ The firmware runs on **Heltec WiFi LoRa 32 Expansion Kit V2 / V4-R8**, **M5Stack
 **M5Stack CardputerZero:** LORA Tunnel is in the **CardputerZero App Store**. Open Store, press 5 and enter share code **LORA**. It's an all-in-one LoRa, Wi-Fi and BLE wardriver for the CardputerZero with the Cap LoRa-1262, with full Meshtastic and MeshCore decoding, WiGLE-ready Wi-Fi/BLE logging, Recon and messaging. The source and docs are in [`cardputer-zero/`](cardputer-zero/README.md). You can also install it with one command on the device:
 
 ```sh
-curl -fL -o /tmp/lora-tunnel.deb https://github.com/valleytechsolutions/LORA-Tunnel/releases/download/cardputer-zero-v1.2.0/lora-tunnel-cardputer-zero.deb && sudo apt install -y /tmp/lora-tunnel.deb && sudo reboot
+curl -fL -o /tmp/lora-tunnel.deb https://github.com/valleytechsolutions/LORA-Tunnel/releases/download/cardputer-zero-v1.2.1/lora-tunnel-cardputer-zero.deb && sudo apt install -y /tmp/lora-tunnel.deb && sudo reboot
 ```
 
-[Install with the web flasher](https://valleytech-lora-tunnel.pages.dev/) · [Download 0.6.0](https://github.com/valleytechsolutions/LORA-Tunnel/releases/tag/v0.6.0) · [Project website](https://valleytechsolutions.tech/pages/lora-tunnel) · [Gitea distribution](https://git.churchofmalware.org/Valleytech/LORA-Tunnel)
+[Install with the web flasher](https://valleytech-lora-tunnel.pages.dev/) · [Wio 0.6.1](https://github.com/valleytechsolutions/LORA-Tunnel/releases/tag/v0.6.1) · [Heltec and Cardputer ADV 0.6.0](https://github.com/valleytechsolutions/LORA-Tunnel/releases/tag/v0.6.0) · [Project website](https://valleytechsolutions.tech/pages/lora-tunnel) · [Gitea distribution](https://git.churchofmalware.org/Valleytech/LORA-Tunnel)
 
 ## Wio Tracker L2 Pro and chat in 0.6.1
 
