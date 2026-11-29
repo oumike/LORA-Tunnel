@@ -139,7 +139,7 @@ class FakeSound:
     def __init__(self):
         self.plays = 0
 
-    def play(self):
+    def play(self, cue, preview=False):
         self.plays += 1
         return True
 

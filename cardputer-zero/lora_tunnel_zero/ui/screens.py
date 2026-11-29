@@ -988,6 +988,7 @@ class Settings(Screen, ListMixin):
             ("recon_display_min", "Show from", cfg.get("recon_display_min", "low").title()),
             ("recon_alert_min", "Alert from", cfg.get("recon_alert_min", "medium").title()),
             ("recon_sound", "Alert sound", on("recon_sound")),
+            ("preview_sound", "Preview alert sound", ""),
             (None, "UPDATES", ""),
             ("updates", "Check for updates", update_label(app)),
             ("update_check_start", "Check when opened", on("update_check_start")),

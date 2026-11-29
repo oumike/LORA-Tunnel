@@ -36,7 +36,7 @@ struct Model {
 enum class Action { ToggleSession, ToggleMode, SaveCredential, RetryStorage, ToggleAlerts, SaveRegion, Shutdown, ToggleAutoUpload, UploadNow, CancelUpload, SaveLoRaMode,
   SaveMeshtasticPreset, SaveMeshtasticSlot, SaveMeshCoreProfile, SaveLoRaDwell, SavePublicDecode,
   StartMessages, StopMessages, ToggleMessageTx, SendMessage, AnnounceIdentity,
-  TrustContact, ForgetContact, SaveMessagingSetting, StopCapture };
+  TrustContact, ForgetContact, SaveMessagingSetting, StopCapture, PreviewTone };
 // Messaging fields: StartMessages=1 Meshtastic/2 MeshCore; ToggleMessageTx=0/1;
 // SendMessage=-1 channel or 0..7 contact, at most 120 text bytes. Trust/Forget
 // include the displayed 64-hex public key so the handler can reject a stale slot.

@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <ESP_I2S.h>
+#include <algorithm>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <freertos/semphr.h>
@@ -31,8 +32,8 @@ bool initCodec() {
   delay(20);
   const uint8_t settings[][2] = {{0, 0},       {0, 0x80},    {0x01, 0x3f}, {0x02, 0}, {0x03, 0x10},
                                  {0x04, 0x10}, {0x05, 0},    {0x06, 3},    {0x07, 0}, {0x08, 0xff},
-                                 {0x09, 0x0c}, {0x0a, 0x0c}, {0x0d, 1},    {0x12, 0}, {0x13, 0x10},
-                                 {0x37, 8},    {0x32, 0xbf}};
+                                 {0x09, 0x0c}, {0x0a, 0x0c}, {0x0d, 1},    {0x0e, 2}, {0x12, 0}, {0x13, 0x10},
+                                 {0x1c, 0x6a}, {0x37, 8}, {0x32, 0xd8}};
   for (const auto &setting : settings)
     if (!codec(setting[0], setting[1]))
       return false;
@@ -40,41 +41,51 @@ bool initCodec() {
 }
 
 void play(void *) {
-  uint32_t remaining = 0, phase = 0, step = 0, command = 0;
-  bool powered = false;
-  int16_t samples[128]; // stereo, four milliseconds per block
+  // Keep sending silence as queued samples leave DMA. Cutting the amp on a
+  // note-off command can mute the entire note before it reaches the ES8311.
+  constexpr size_t BlockFrames=64;
+  constexpr uint32_t TailFrames=SampleRate*150/1000;
+  uint32_t remaining=0, tail=0, phase=0, step=0, played=0, command=0;
+  bool powered=false;
+  int16_t samples[BlockFrames*2]{};
   for (;;) {
-    const TickType_t timeout = remaining ? 0 : (powered ? pdMS_TO_TICKS(120) : portMAX_DELAY);
-    if (xTaskNotifyWait(0, UINT32_MAX, &command, timeout) == pdTRUE) {
-      if (command == StopTask)
-        break;
-      const uint32_t hz = command >> 16;
-      remaining = hz ? (command & 0xffff) * SampleRate / 1000 : 0;
-      step = uint32_t((uint64_t(hz) << 32) / SampleRate);
-      phase = 0;
-      if (remaining && !powered) {
-        powered = speakerPower(true);
-        delay(5);
+    if (xTaskNotifyWait(0, UINT32_MAX, &command, powered ? 0 : portMAX_DELAY) == pdTRUE) {
+      if (command == StopTask) break;
+      const uint32_t hz=command >> 16;
+      remaining=hz ? (command & 0xffff)*SampleRate/1000 : 0;
+      if (remaining) {
+        step=uint32_t((uint64_t(hz)<<32)/SampleRate);
+        phase=played=0;
+        tail=TailFrames;
+        if (!powered) {
+          memset(samples,0,sizeof(samples));
+          i2s.write(reinterpret_cast<const uint8_t*>(samples),sizeof(samples));
+          powered=speakerPower(true);
+          if (!powered) continue;
+          delay(5);
+        }
       }
     }
-    if (!remaining) {
-      if (powered) {
-        speakerPower(false);
-        powered = false;
+    if (!powered) continue;
+    for (size_t i=0;i<BlockFrames;++i) {
+      int16_t value=0;
+      if (remaining) {
+        const uint32_t ramp=std::min<uint32_t>(32,std::min(played,remaining));
+        const int amplitude=int(ramp)*320;
+        value=(phase & 0x80000000U) ? amplitude : -amplitude;
+        phase+=step;
+        ++played;
+        --remaining;
+      } else if (tail) {
+        --tail;
       }
-      continue;
+      samples[2*i]=samples[2*i+1]=value;
     }
-    const size_t frames = std::min<size_t>(remaining, 64);
-    for (size_t i = 0; i < frames; ++i) {
-      const int16_t value = (phase & 0x80000000U) ? 2400 : -2400;
-      samples[2 * i] = value;
-      samples[2 * i + 1] = value;
-      phase += step;
+    const auto written=i2s.write(reinterpret_cast<const uint8_t*>(samples),sizeof(samples));
+    if (written!=sizeof(samples) || (!remaining && !tail)) {
+      speakerPower(false);
+      powered=false;
     }
-    if (i2s.write(reinterpret_cast<const uint8_t *>(samples), frames * 4) != frames * 4)
-      remaining = 0;
-    else
-      remaining -= frames;
   }
   speakerPower(false);
   xSemaphoreGive(stopped);

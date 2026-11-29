@@ -115,7 +115,7 @@ Use a copy of this checklist for each hardware revision.
   failure leaves the previous active choice; NVS-only selection must read back.
 - [ ] Check valid SD > valid backup > absent-file NVS precedence, explicit SD
   UNSET, invalid-file failure, legacy US migration and preserved dummy credentials.
-- [ ] Verify the supplied VTS header mark and LORA splash remain legible and
+- [ ] Verify the top-right battery percentage and LORA splash remain legible and
   touch targets are not covered on every new screen and fallback render path.
 - [ ] Open Settings Power while recording, then Cancel: capture must continue.
   Confirm Power Off separately: capture stops, SD closes, then screen/radios/GNSS

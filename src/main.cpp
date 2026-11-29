@@ -12,6 +12,7 @@
 #include <TunnelMeshDecode.h>
 #include <new>
 #include "ui.h"
+#include "battery_level.h"
 #include "version.h"
 #include "shutdown_guard.h"
 #include "resource_memory.h"
@@ -49,6 +50,7 @@ esp_timer_handle_t quietTimer=nullptr;
 uint32_t totals[3]{},lastAlert=0,reconTotal=0;
 uint32_t meshDecoded=0,meshUnknown=0;
 alerts::Scheduler alertPlayer(hw::alertTone);
+bool previewingTone=false;
 alerts::AlertHistory alertHistory;
 bool alertHistoryNotice=false;
 StaticQueue_t captureQueueControl;
@@ -185,15 +187,24 @@ void emitDetectionAlert(const Observation& event,bool allowed,uint32_t now) {
     strlcpy(model.notice,"Alert history full; capture continues",sizeof(model.notice));
     alertHistoryNotice=true;
   }
-  if(seen!=alerts::HistoryStatus::Unseen || (lastAlert && now-lastAlert<1000))return;
-  if(alertPlayer.request(event.detection,now)) {
+  const auto cue=alerts::patternFor(event.detection);
+  if(seen!=alerts::HistoryStatus::Unseen || (cue!=alerts::PatternId::Axon && lastAlert && now-lastAlert<1000))return;
+  if(alertPlayer.request(cue,now)) {
+    previewingTone=false;
     alertHistory.remember(uint8_t(event.kind),event.address_type,event.address);
     lastAlert=now;
   }
 }
+void previewTone(int index) {
+  if(shutdownPending || quietActive || !hw::alertAudioReady() || index<0 || unsigned(index)>=alerts::galleryCount)return;
+  alertPlayer.cancel();
+  alertPlayer.setEnabled(true);
+  previewingTone=alertPlayer.request(alerts::galleryPattern(unsigned(index)),millis());
+}
 void serviceAlerts() {
-  alertPlayer.setEnabled(capturing.load() && captureMode.load()==CaptureMode::Recon &&
-      model.recon && config.buzzer && hw::alertAudioReady() && !shutdownPending && !quietActive);
+  previewingTone=previewingTone && alertPlayer.active();
+  const bool reconSound=capturing.load() && captureMode.load()==CaptureMode::Recon && model.recon && config.buzzer;
+  alertPlayer.setEnabled((previewingTone || reconSound) && hw::alertAudioReady() && !shutdownPending && !quietActive);
   alertPlayer.tick(millis());
 }
 void consume(Observation& event) {
@@ -458,6 +469,7 @@ void performActions() {
     case ui::Action::StopCapture: if(capturing.load())requestSession();break;
     case ui::Action::ToggleSession: requestSession(); break;
     case ui::Action::ToggleMode: selectMode(action.field==1); break;
+    case ui::Action::PreviewTone: previewTone(action.field);break;
     case ui::Action::ToggleAlerts:
       config.buzzer=action.field==1;
       if(!config.buzzer)alertPlayer.setEnabled(false);
@@ -635,6 +647,7 @@ void serialStatus() {
     (unsigned long)uploadMetrics.runs,(unsigned long)uploadMetrics.min_free,(unsigned long)uploadMetrics.smallest_block,
     (unsigned long)uploadMetrics.stack_margin,(unsigned long)uploadMetrics.self_check,
     (unsigned long)uploadMetrics.ready_free,(unsigned long)uploadMetrics.ready_block);
+  Serial.printf("LT BATTERY mv=%ld estimated_percent=%d\n",std::isfinite(model.battery)?long(model.battery*1000+0.5f):-1L,ui::estimatedBatteryPercent(model.battery));
   // Only receiver settings and counters: never packet contents, keys or locations.
   Serial.printf("LT CHAT owner=%u active=%u tx=%u identity_ready=%u contacts=%u inbox=%u pending=%u workspace=%u\n",
       unsigned(messageOwner),chat.active,chat.tx_enabled,chat.identity_ready,unsigned(chat.contact_count),unsigned(chat.history_count),messaging::busy(),unsigned(messaging::workspaceBytes()));
@@ -754,6 +767,7 @@ void serialCommands() {
         else if(!strcmp(command,"tunnel start")) { if(!capturing.load()) requestSession(); serialStatus(); }
         else if(!strcmp(command,"tunnel stop")) { if(capturing.load()) requestSession(); serialStatus(); }
         else if(!strcmp(command,"tunnel status")) serialStatus();
+        else if(!strcmp(command,"tunnel test-siren")) {previewTone(0);Serial.printf("LT PREVIEW started=%d\n",previewingTone);}
         else if(!strcmp(command,"tunnel chat-mt")) {startMessages(1);serialStatus();}
         else if(!strcmp(command,"tunnel chat-mc")) {startMessages(2);serialStatus();}
         else if(!strcmp(command,"tunnel chat-stop")) {stopMessages();serialStatus();}
@@ -883,7 +897,7 @@ void loop() {
     }
   }
   static uint32_t lastBattery=0;
-  if(millis()-lastBattery>5000) { model.battery=hw::batteryVolts(); lastBattery=millis(); }
+  if(!lastBattery || millis()-lastBattery>=5000) { model.battery=hw::batteryVolts(); lastBattery=millis(); }
   if(startAfterUpload && !uploaderBusy()) { startAfterUpload=false; requestSession(); }
   uploaderTick(messageOwner==MessageOwner::Off && ready && !capturing.load() && !stopping && loggerIdle() && !shutdownPending && !startAfterUpload,ui::allowsBackgroundUpload(),ui::allowsUploadJobPolling());
   refreshModel();

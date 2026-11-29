@@ -181,6 +181,7 @@ const uint8_t* chatFrame=nullptr;
 size_t chatFrameLength=0;
 uint32_t chatDeadline=0,chatRetryAt=0,chatRequestedAt=0,chatNextTxAt=0;
 uint32_t chatAirtimeMs=0;
+uint32_t chatRxActivity=0,chatRxActivityAt=0;
 uint32_t chatBudgetAt=0,chatBudgetDuration=0;
 bool chatBudgetArmed=false;
 #if !defined(LORA_TUNNEL_CARDPUTER_ADV) && !defined(LORA_TUNNEL_WIO_L2_PRO)
@@ -610,7 +611,7 @@ void serviceRadioHop() {
   radioDwell.reset(millis(),config.lora_dwell_ms);
 }
 bool restoreChatReceiveLocked() {
-  radioIRQ=false;stopRadioListen();
+  chatRxActivity=0;radioIRQ=false;stopRadioListen();
   bool ok=radio.standby()==RADIOLIB_ERR_NONE;
   if(ok){hw::setLoRaFrontend(true,config.lna);ok=hw::loraFrontendPresent()&&armRadioReceive()==RADIOLIB_ERR_NONE;}
   chatPhase=ChatPhase::Receive;
@@ -660,6 +661,8 @@ void serviceMessages() {
       }
     }else{
       const auto irq=radio.getIrqFlags();
+      const auto activity=irq&(RADIOLIB_SX126X_IRQ_PREAMBLE_DETECTED|RADIOLIB_SX126X_IRQ_HEADER_VALID);
+      if(activity!=chatRxActivity){chatRxActivity=activity;chatRxActivityAt=now;}
       if(radioIRQ.exchange(false)||(irq&RADIOLIB_SX126X_IRQ_RX_DONE)){
         const size_t size=radio.getPacketLength();
         if(size&&size<=sizeof(received)&&radio.readData(received,size)==RADIOLIB_ERR_NONE){receivedLength=size;++radioStatus.received[radioSlot];}
@@ -667,8 +670,12 @@ void serviceMessages() {
         if(!restoreChatReceiveLocked())failed=true;
       }else if(chatFrame&&uint32_t(now-chatRequestedAt)>20000){
         completed=true;chatFrame=nullptr;chatFrameLength=0;
-      }else if(!(irq&(RADIOLIB_SX126X_IRQ_PREAMBLE_DETECTED|RADIOLIB_SX126X_IRQ_HEADER_VALID))&&
-               int32_t(now-chatRetryAt)>=0&&!chatBudgetArmed){
+      }else if(activity && uint32_t(now-chatRxActivityAt)>=maximumPacketMs){
+        // A preamble without a completed packet leaves the SX1262 activity bits latched.
+        // Clear only those bits. A racing RX_DONE and its FIFO remain available next tick.
+        if(radio.clearIrqFlags(activity)!=RADIOLIB_ERR_NONE && !restoreChatReceiveLocked())failed=true;
+        chatRxActivity=0;
+      }else if(!activity&&int32_t(now-chatRetryAt)>=0&&!chatBudgetArmed){
         if(!chatFrame&&messaging::nextFrame(now,chatFrame,chatFrameLength))chatRequestedAt=now;
         if(chatFrame){
           stopRadioListen();radioIRQ=false;
@@ -1105,7 +1112,7 @@ bool scannersMessagesBegin(mesh::Protocol protocol,const char* publicPreset) {
   installTransmitSwitching();radioSlot=slot;radioStatus.active=target;radioStatus.combined=false;
   hw::setLoRaFrontend(true,config.lna);
   if(!hw::loraFrontendPresent()||armRadioReceive()!=RADIOLIB_ERR_NONE){radioOK=false;hw::setLoRaFrontend(false);return false;}
-  chatPhase=ChatPhase::Receive;chatFrame=nullptr;chatFrameLength=0;chatRetryAt=millis();return true;
+  chatPhase=ChatPhase::Receive;chatRxActivity=0;chatFrame=nullptr;chatFrameLength=0;chatRetryAt=millis();return true;
 }
 bool scannersMessagesCancelTx() {
   if(chatPhase==ChatPhase::Off)return true;

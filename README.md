@@ -18,6 +18,8 @@ curl -fL -o /tmp/lora-tunnel.deb https://github.com/valleytechsolutions/LORA-Tun
 
 ## Wio Tracker L2 Pro and chat in 0.6.1
 
+The top bar shows battery charge across the supported handhelds. ESP32 builds estimate charge from cell voltage. CardputerZero reads its system battery gauge. Recon uses the Dragon Detector tones and a distinct Axon/TASER siren. Browse and play them in Settings. [Alert sounds](docs/ALERTS.md)
+
 Open **Messages** from Home or **Wardriver → LoRa**. Choose **Meshtastic / LongFast public**, **Meshtastic / LongTurbo public**, or your saved Meshtastic or MeshCore channel. The public shortcuts tune the radio for the selected region and use the standard public key for that session. Your saved channel, key and manual slot stay available under **saved channel**.
 
 **Write** opens the channel composer. **DMs** groups private messages by peer and **Reply** returns to the same conversation. Returning Home keeps chat listening. Wardriver’s LoRa tab shows the latest channel text and offers **Stop chat** before starting a capture. [Messaging guide](docs/MESSAGING.md)

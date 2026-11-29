@@ -10,7 +10,7 @@ std::uint32_t hostMillis=2000;
 
 // Unused startup/evidence dependencies still need symbols on MinGW. These
 // placeholders are never drawn or treated as logo/Recon validation.
-const uint8_t logoStart[24]={},logoEnd[1]={},vtsStart[24]={},vtsEnd[1]={};
+const uint8_t logoStart[24]={},logoEnd[1]={};
 namespace tunnel {namespace recon {const char* categoryName(Category){return "HOST FIXTURE";}}}
 
 namespace {
@@ -26,6 +26,7 @@ void paint(const ui::Model& model) {
   else if(page==Page::Messages)messageScreen(model);
   else if(page==Page::Keyboard)drawKeyboard();
   else if(page==Page::Settings)settings(model);
+  else if(page==Page::AlertSounds)alertSounds();
   else if(page==Page::MeshSettings)meshSettings(model);
   else meshChoices(model);
   drawFocus(model);
@@ -171,6 +172,17 @@ int main(int argc,char** argv) {
   // Use the production page and event handlers; no display allocation, radio,
   // live storage, startup logos, or unrelated capture callbacks are simulated.
   onAction=callback;buffered=true;splashShown=true;bootAt=0;
+  model.battery=3.85f;setPage(Page::Settings);gfx().commands.clear();ui::tick(model);
+  bool gaugeAtRight=false;
+  for(const auto& c:gfx().commands)if(c.text=="~50%" && c.x>=FRAME_WIDTH-40 && c.y<20)gaugeAtRight=true;
+  expect(gaugeAtRight,"voltage-derived charge occupies the upper-right corner");
+  setPage(Page::Settings);tap(100,249,model);
+  expect(page==Page::AlertSounds && screenHas("Axon siren"),"Settings opens the siren preview");
+  for(unsigned i=0;i<tunnel::alerts::galleryCount;++i) {
+    tap(100,223,model);expect(sent.back().action==ui::Action::PreviewTone && sent.back().value==int(i),"touch plays each selected cue");
+    tap(170,169,model);
+  }
+  expect(previewIndex==0,"gallery wraps to siren");press(hw::Back,model);sent.clear();
   setPage(Page::Settings);tap(100,218,model);
   expect(page==Page::MeshSettings && sent.empty(),"Settings touch opens mesh configuration without a mode change");capture(output,"mesh-settings",model);
   tap(100,77,model);expect(page==Page::MeshChoice && meshField==ui::mesh_settings::Protocol,"protocol chooser reachable by touch");

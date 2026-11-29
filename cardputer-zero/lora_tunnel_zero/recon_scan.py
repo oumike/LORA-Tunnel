@@ -14,12 +14,11 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import tempfile
 import threading
 import time
-import wave
 
 from . import recon
+from .sounds import AlertSound, detection_cue
 from .store import MIN_FREE_BYTES, atomic_json, create_session, read_metadata
 
 WIFI_INTERVAL = 8.0
@@ -368,41 +367,6 @@ class WigleWriter:
             pass
 
 
-# ------------------------------------------------------------------ alerts
-def _tone(path):
-    rate = 22050
-    with wave.open(str(path), "wb") as out:
-        out.setnchannels(1)
-        out.setsampwidth(2)
-        out.setframerate(rate)
-        frames = bytearray()
-        for freq, length in ((1760, 0.09), (0, 0.04), (2349, 0.12)):
-            for i in range(int(rate * length)):
-                value = int(9000 * math.sin(2 * math.pi * freq * i / rate)) if freq else 0
-                frames += value.to_bytes(2, "little", signed=True)
-        out.writeframes(bytes(frames))
-
-
-class AlertSound:
-    def __init__(self):
-        self.path = None
-        self.player = shutil.which("aplay")
-
-    def play(self):
-        if not self.player:
-            return False
-        try:
-            if self.path is None:
-                directory = Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir())
-                self.path = directory / ("lora-tunnel-alert-%d.wav" % os.getuid())
-                _tone(self.path)
-            subprocess.Popen([self.player, "-q", str(self.path)], stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, start_new_session=True)
-            return True
-        except OSError:
-            return False
-
-
 # ------------------------------------------------------------------ engine
 def _distance(a, b):
     lat1, lon1, lat2, lon2 = map(math.radians, (a[0], a[1], b[0], b[1]))
@@ -655,7 +619,7 @@ class Recon:
             if log_record is not None:
                 self._write(log_record)
         if alert and self.cfg.get("recon_sound", True):
-            self.sound.play()
+            self.sound.play(detection_cue(result))
         return device
 
     @staticmethod

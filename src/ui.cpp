@@ -6,6 +6,8 @@
 #include "lora_profiles.h"
 #include "ui_mesh_settings.h"
 #include "ui_messages.h"
+#include "battery_level.h"
+#include "alert_catalog.h"
 
 #include <Arduino.h>
 #include <esp_heap_caps.h>
@@ -16,8 +18,6 @@
 
 extern const uint8_t logoStart[] asm("_binary_assets_lora_tunnel_radio_logo_png_start");
 extern const uint8_t logoEnd[] asm("_binary_assets_lora_tunnel_radio_logo_png_end");
-extern const uint8_t vtsStart[] asm("_binary_assets_vts_official_logo_png_start");
-extern const uint8_t vtsEnd[] asm("_binary_assets_vts_official_logo_png_end");
 
 namespace {
 constexpr uint16_t BG = 0x0021, PANEL = 0x0843, GREEN = 0x77e0;
@@ -26,7 +26,7 @@ constexpr uint16_t AMBER = 0xfd20, RED = 0xf9aa, BORDER = 0x1368;
 constexpr const char* fields[] = {"WiGLE API name", "WiGLE API token",
   "WDGWars token", "Wi-Fi SSID", "Wi-Fi password"};
 
-enum class Page { Home, Wardriver, Recon, ReconDetail, Settings, Credentials, Regions, Keyboard, MeshSettings, MeshChoice, Messages };
+enum class Page { Home, Wardriver, Recon, ReconDetail, Settings, Credentials, Regions, Keyboard, MeshSettings, MeshChoice, Messages, AlertSounds };
 ui::messages::State messageState;
 unsigned messagePage=0;
 bool messageEditor=false;
@@ -55,8 +55,6 @@ constexpr uint32_t TOUCH_RELEASE_MS = 60;
 bool powerDialog=false, onboardingShown=false, regionOnboarding=false;
 int regionPage=0, regionSelected=-1;
 constexpr unsigned REGIONS_PER_PAGE=4;
-lgfx::LGFX_Sprite vtsMark;
-bool vtsReady=false;
 uint32_t bootAt = 0, paintedAt = 0;
 
 // Menu rectangles and button focus use the same logical coordinate system on both
@@ -152,9 +150,14 @@ void heading(const char* subtitle) {
   drawRect(12, 15, 9, 5, CYAN);
   fillRect(12, 23, 9, 1, GREEN);
   label("LORA TUNNEL", 33, 9, GREEN, 2, 15);
-  if(vtsReady) vtsMark.pushSprite(&gfx(),FRAME_WIDTH-33,1);
   label(subtitle, 9, 32, MUTED, 1, 36);
   if (!buffered) label("UI BUFFER LOW: DIRECT DISPLAY", 3, 0, AMBER, 1, 38);
+}
+
+void batteryIndicator(int percent) {
+  auto& display=gfx();
+  display.setTextDatum(lgfx::textdatum_t::top_left);
+  ui::drawBatteryIndicator(display,FRAME_WIDTH-4,py(9),percent,BG,MUTED,CYAN,AMBER);
 }
 
 void splash() {
@@ -402,6 +405,18 @@ void reconDetail() {
   button(8, 280, 224, 32, "< BACK TO MATCHES", CYAN);
 }
 
+unsigned previewIndex=0;
+void alertSounds() {
+  heading("ALERT SOUNDS");
+  char count[24];
+  snprintf(count,sizeof(count),"SOUND %u OF %u",previewIndex+1,tunnel::alerts::galleryCount);
+  label(count,12,67,MUTED,1,32);
+  label(tunnel::alerts::galleryNames[previewIndex],12,96,WHITE,2,18);
+  button(8,150,108,36,"< PREVIOUS",CYAN);
+  button(124,150,108,36,"NEXT >",CYAN);
+  button(8,204,224,40,"PLAY SOUND",GREEN);
+  button(8,280,224,32,"< SETTINGS",CYAN);
+}
 void settings(const ui::Model& m) {
   heading("SETTINGS / DEVICE PREFERENCES");
   char region[40];
@@ -410,7 +425,8 @@ void settings(const ui::Model& m) {
   button(8,102,224,38,"CONNECTION KEYS",CYAN);
   button(8,152,224,38,"POWER",AMBER);
   button(8,202,224,32,"MESH RADIO / DECODE SETTINGS",GREEN);
-  if(m.notice[0]) wrapped(m.notice,12,246,sizeof(m.notice),AMBER);
+  button(8,238,224,27,"ALERT SOUNDS",CYAN);
+  if(m.notice[0]) label(m.notice,10,268,AMBER,1,37);
   button(8,280,108,32,"< BACK",CYAN);
   button(124,280,108,32,"RETRY SD",GREEN);
 }
@@ -756,8 +772,15 @@ void touchAction(uint16_t x, uint16_t y, const ui::Model& m) {
     else if(inside(x,y,8,102,224,38)) setPage(Page::Credentials);
     else if(inside(x,y,8,152,224,38)) { powerDialog=true; focusIndex=-1; }
     else if(inside(x,y,8,202,224,32))setPage(Page::MeshSettings);
+    else if(inside(x,y,8,238,224,27)){previewIndex=0;setPage(Page::AlertSounds);}
     else if(inside(x,y,8,280,108,32)) setPage(settingsParent);
     else if(inside(x,y,124,280,108,32) && onAction) onAction(ui::Action::RetryStorage,0,"");
+  } else if(page==Page::AlertSounds) {
+    const unsigned count=tunnel::alerts::galleryCount;
+    if(inside(x,y,8,150,108,36))previewIndex=(previewIndex+count-1)%count;
+    else if(inside(x,y,124,150,108,36))previewIndex=(previewIndex+1)%count;
+    else if(inside(x,y,8,204,224,40) && onAction)onAction(ui::Action::PreviewTone,int(previewIndex),"");
+    else if(inside(x,y,8,280,224,32))setPage(Page::Settings);
   } else if(page==Page::MeshSettings) {
     for(unsigned i=0;i<ui::mesh_settings::FieldCount;++i)if(inside(x,y,8,65+int(i)*30,224,27)) {
       meshField=i;meshChoice=ui::mesh_settings::selected(i,m);setPage(Page::MeshChoice);break;
@@ -830,6 +853,7 @@ void back() {
   if (page == Page::Keyboard) { eraseInput(); setPage(messageEditor?Page::Messages:Page::Credentials);messageEditor=false; }
   else if(page==Page::Messages)messageBack();
   else if(page==Page::MeshChoice) {setPage(Page::MeshSettings);focusIndex=int(meshField);}
+  else if(page==Page::AlertSounds) {setPage(Page::Settings);focusIndex=4;}
   else if(page==Page::MeshSettings) {setPage(Page::Settings);focusIndex=3;}
   else if(page==Page::Credentials) setPage(Page::Settings);
   else if(page==Page::Regions) setPage(regionOnboarding?Page::Home:Page::Settings);
@@ -876,8 +900,10 @@ size_t focusTargets(const ui::Model& m, Rect targets[MAX_TARGETS]) {
     add(8, 280, 224, 32);
   } else if (page == Page::Settings) {
     add(8,52,224,38); add(8,102,224,38); add(8,152,224,38);
-    add(8,202,224,32);
+    add(8,202,224,32); add(8,238,224,27);
     add(8,280,108,32); add(124,280,108,32);
+  } else if(page==Page::AlertSounds) {
+    add(8,150,108,36);add(124,150,108,36);add(8,204,224,40);add(8,280,224,32);
   } else if(page==Page::MeshSettings) {
     for(unsigned i=0;i<ui::mesh_settings::FieldCount;++i)add(8,65+int(i)*30,224,27);
     add(8,280,224,32);
@@ -966,20 +992,7 @@ void begin(Handler handler) {
   }
   gfx().setTextWrap(false, false);
   gfx().setFont(&lgfx::fonts::Font0);
-  // Decode the supplied logo once, then push a tiny cached mark in each header.
-  // The original PNG is embedded unchanged; no scan-time PNG decoding occurs.
-  vtsMark.setPsram(true); vtsMark.setColorDepth(16);
-  if(vtsMark.createSprite(26,30)) {
-    // Preserve the supplied black/transparent artwork on a legible light badge.
-    vtsMark.fillScreen(0xffff);
-    const size_t length=vtsEnd-vtsStart;
-    if(length>24) {
-      const uint32_t w=(uint32_t(vtsStart[16])<<24)|(uint32_t(vtsStart[17])<<16)|(uint32_t(vtsStart[18])<<8)|vtsStart[19];
-      const uint32_t h=(uint32_t(vtsStart[20])<<24)|(uint32_t(vtsStart[21])<<16)|(uint32_t(vtsStart[22])<<8)|vtsStart[23];
-      if(w && h && w<=4096 && h<=4096)
-        vtsReady=vtsMark.drawPng(vtsStart,length,0,0,26,30,0,0,std::min(26.0f/w,30.0f/h));
-    }
-  }
+
 }
 
 void navigation(uint8_t events, const Model& model) {
@@ -1014,6 +1027,7 @@ void releaseConfigScratch(void*) {}
 void tick(const Model& model) {
   if (!splashShown) {
     splash();
+    batteryIndicator(estimatedBatteryPercent(model.battery));
     present();
     splashShown = true;
     // Count visible time after PNG decoding, independent of scanner startup.
@@ -1047,6 +1061,9 @@ void tick(const Model& model) {
     else if (now - touchReleasedAt >= TOUCH_RELEASE_MS) { wasPressed = false; touchReleasePending = false; }
   }
   // Credential screens redraw only on input; capture status refreshes at 2 Hz.
+  static int paintedBattery=-2;
+  const int battery=estimatedBatteryPercent(model.battery);
+  if(battery!=paintedBattery){dirty=true;paintedBattery=battery;}
   if (!dirty && (page == Page::Keyboard || page == Page::ReconDetail || now - paintedAt < 500)) return;
   if (!pagePainted || paintedPage != page) fullClearNeeded = true;
   gfx().startWrite();
@@ -1062,6 +1079,7 @@ void tick(const Model& model) {
   else if (page == Page::Recon) recon(model);
   else if (page == Page::ReconDetail) reconDetail();
   else if (page == Page::Settings) settings(model);
+  else if (page == Page::AlertSounds) alertSounds();
   else if (page == Page::MeshSettings) meshSettings(model);
   else if (page == Page::MeshChoice) meshChoices(model);
   else if(page==Page::Messages)messageScreen(model);
@@ -1070,6 +1088,7 @@ void tick(const Model& model) {
   else drawKeyboard();
   if(powerDialog || model.shutting_down) powerPopup(model);
   drawFocus(model);
+  batteryIndicator(battery);
   gfx().endWrite();
   present();
   paintedPage = page;

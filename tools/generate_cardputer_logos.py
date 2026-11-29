@@ -15,7 +15,6 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "include/cardputer_logo_pixels.h"
 SPECS = (
     ("radio", "lora-tunnel-radio-logo.png", 74, 74, (0, 4, 8)),
-    ("vts", "vts-official-logo.png", 19, 20, (255, 255, 255)),
 )
 
 

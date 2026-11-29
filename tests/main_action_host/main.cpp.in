@@ -17,6 +17,7 @@ std::atomic<bool> capturing{false};
 uint32_t shutdownErrors=0,shutdownDrops=0,shutdownAt=0;
 struct {std::atomic<uint32_t> storage_errors{0},log_drops{0};} counters;
 struct {char region[12]="US";bool buzzer=true,lora_enabled=true;int messages=0;} config;
+void previewTone(int) {}
 struct {void setEnabled(bool){}} alertPlayer;
 const int pdTRUE=1,portMAX_DELAY=0;
 int actions=1,busMutex=1;

@@ -79,6 +79,7 @@ struct FakeRadio {
   void setRfSwitchTable(const unsigned* p,Module::RfSwitchMode_t* table){lockCheck();std::copy(p,p+5,pins);switchTable=table;++tableInstalls;}
   unsigned getTimeOnAir(std::size_t){lockCheck();return airtimeUs;}
   unsigned getIrqFlags(){lockCheck();return flags;}
+  int clearIrqFlags(unsigned mask){lockCheck();flags&=~mask;return 0;}
   int startReceive(unsigned,unsigned enable,unsigned dio){lockCheck();calls.push_back('R');++arms;irqEnable=enable;irqDio=dio;flags=0;switchMode(Module::MODE_RX);return armState;}
   int startChannelScan(){lockCheck();calls.push_back('C');++cads;flags=0;switchMode(Module::MODE_RX);return cadState;}
   int getChannelScanResult(){lockCheck();return scanResult;}
@@ -132,6 +133,7 @@ lora_scan::Snapshot radioProfiles[2];lora_scan::Status radioStatus;lora_scan::Dw
 enum class RadioTransition {None,Receive,Standby};RadioTransition radioPending=RadioTransition::None;
 enum class ChatPhase {Off,Receive,Cad,Transmit};ChatPhase chatPhase=ChatPhase::Off;
 const std::uint8_t* chatFrame=nullptr;std::size_t chatFrameLength=0;
+std::uint32_t chatRxActivity=0,chatRxActivityAt=0;
 std::uint32_t chatDeadline=0,chatRetryAt=0,chatRequestedAt=0,chatNextTxAt=0,chatAirtimeMs=0,chatBudgetAt=0,chatBudgetDuration=0;
 bool chatBudgetArmed=false;
 void onRadio(){radioIRQ=true;}
@@ -224,6 +226,14 @@ int main(){using namespace tunnel;
   radio.flags=2;serviceMessages();expect(messaging::receives==1&&radio.reads==1&&radio.cads==0,"RX_DONE is consumed before starting a send");
   expect(messaging::received.size()==20&&messaging::received[19]==19,"valid receive bytes delivered outside bus lock");
   serviceMessages();expect(chatPhase==ChatPhase::Cad,"send may proceed on next idle receive tick");
+  reset();nowMs=UINT32_MAX-100;begin();messaging::queued=true;radio.flags=4;serviceMessages();
+  nowMs+=maximumPacketMs-1;serviceMessages();
+  expect(radio.flags==4 && radio.cads==0,"hold RX across wrap for a complete possible packet");
+  ++nowMs;serviceMessages();
+  expect(!radio.flags && !radio.cads && radioListening,"clear a stale preamble without stopping RX or transmitting");
+  serviceMessages();expect(chatPhase==ChatPhase::Cad,"stale preamble cannot starve a queued message; CAD still runs");
+  reset();begin();radio.flags=4;serviceMessages();nowMs+=maximumPacketMs;radio.flags|=2;serviceMessages();
+  expect(messaging::receives==1 && !radio.cads,"a completed frame wins even at the stale-preamble deadline");
   reset();begin();radio.flags=2;radio.readState=-7;serviceMessages();
   expect(messaging::receives==0&&counters.radio_errors==1&&radioListening,"CRC/read failure is counted but never delivered to decoder");
   reset();begin();radio.flags=2;radio.length=256;serviceMessages();

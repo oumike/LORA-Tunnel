@@ -4,6 +4,8 @@
 #include "lora_profiles.h"
 #include "ui_mesh_settings.h"
 #include "ui_messages.h"
+#include "battery_level.h"
+#include "alert_catalog.h"
 #include "version.h"
 #include "credential_validation.h"
 #include "cardputer_logo_pixels.h"
@@ -22,7 +24,7 @@ constexpr const char* fields[]={"WiGLE API name","WiGLE API token","WDGWars toke
   "Home Wi-Fi SSID","Home Wi-Fi password","Wardrift API token"};
 constexpr const char* categories[]={"ALL","ALPR","FLOCK","BODYCAM","IBEACON","RING",
   "CAMERAS","DRONES","FIND MY","TRACKERS","GLASSES","ACOUSTIC","SERIAL","RADIO TOOLS","CUSTOM"};
-enum class Page { Home, Drive, Recon, Detail, Settings, Credentials, Edit, Regions, Power, Uploads, MeshSettings, MeshChoice, Messages };
+enum class Page { Home, Drive, Recon, Detail, Settings, Credentials, Edit, Regions, Power, Uploads, MeshSettings, MeshChoice, Messages, AlertSounds };
 ui::messages::State messageState;
 bool messageEditor=false;
 Page page=Page::Home, settingsParent=Page::Home;
@@ -83,9 +85,8 @@ void logo(int x,int y,unsigned width,unsigned height,const uint16_t* data) {
 }
 void header(const char* title) {
   gfx().fillScreen(BG);
-  label("LORA TUNNEL",4,3,GREEN,11,2);
-  label(title,142,7,CYAN,12);
-  logo(220,0,cardputer_assets::vtsWidth,cardputer_assets::vtsHeight,cardputer_assets::vtsPixels);
+  label("LORA TUNNEL",4,6,GREEN,11);
+  label(title,77,4,CYAN,16);
   gfx().drawFastHLine(3,21,234,GREEN);
 }
 void status(const ui::Model& m) {
@@ -116,6 +117,7 @@ void back(const ui::Model& m) {
   if(page==Page::Messages) {if(ui::messages::back(messageState,handler)==ui::messages::Result::Exit)show(Page::Home);else show(Page::Messages);return;}
   if(page==Page::MeshChoice) { show(Page::MeshSettings);focus=meshField;return; }
   if(page==Page::MeshSettings) { show(Page::Settings);focus=6;return; }
+  if(page==Page::AlertSounds) { show(Page::Settings);focus=7;return; }
   if(page==Page::Power) { show(Page::Settings); return; }
   if(page==Page::Edit) { eraseInput(); show(messageEditor?Page::Messages:Page::Credentials);messageEditor=false;return; }
   if(page==Page::Credentials || page==Page::Uploads) { show(Page::Settings); return; }
@@ -130,7 +132,8 @@ void back(const ui::Model& m) {
 unsigned menuCount(const ui::Model& m) {
   if(page==Page::Messages)return ui::messages::count(messageState,m)+(ui::messages::feed(messageState.screen)?3:0);
   if(page==Page::Home)return 4;
-  if(page==Page::Settings)return 7;
+  if(page==Page::Settings)return 8;
+  if(page==Page::AlertSounds)return tunnel::alerts::galleryCount;
   if(page==Page::MeshSettings)return ui::mesh_settings::FieldCount;
   if(page==Page::Credentials)return sizeof(fields)/sizeof(fields[0]);
   if(page==Page::Uploads)return 7;
@@ -154,7 +157,10 @@ void select(const ui::Model& m) {
     else if(focus==3)emit(ui::Action::ToggleAlerts,m.recon_alerts?0:1);
     else if(focus==4)emit(ui::Action::RetryStorage);
     else if(focus==5)show(Page::Power);
-    else show(Page::MeshSettings);
+    else if(focus==6)show(Page::MeshSettings);
+    else show(Page::AlertSounds);
+  } else if(page==Page::AlertSounds) {
+    emit(ui::Action::PreviewTone,int(focus));
   } else if(page==Page::MeshSettings) {
     meshField=focus;meshChoice=ui::mesh_settings::selected(meshField,m);show(Page::MeshChoice);
   } else if(page==Page::MeshChoice) {
@@ -213,7 +219,7 @@ void move(int delta,const ui::Model& m) {
 }
 void drawMenu(const char* const* names,unsigned count,unsigned visible=4) {
   const unsigned start=(focus/visible)*visible;
-  if(count>visible) {char pages[12];snprintf(pages,sizeof(pages),"%u/%u",focus/visible+1,(count+visible-1)/visible);label(pages,198,7,MUTED,3);}
+  if(count>visible) {char pages[12];snprintf(pages,sizeof(pages),"%u/%u",focus/visible+1,(count+visible-1)/visible);label(pages,148,13,MUTED,3);}
   for(unsigned i=0;i<visible && start+i<count;++i)row(36+int(i)*18,names[start+i],focus==start+i);
 }
 void wrapped(const char* text,int y,size_t capacity,uint16_t color) {
@@ -285,7 +291,7 @@ void drawMessages(const ui::Model& m) {
   const unsigned count=ui::messages::count(s,m);if(count)focus=std::min(focus,count-1);
   const unsigned start=focus/3*3;
   for(unsigned i=0;i<3 && start+i<count;++i) {ui::messages::row(s,start+i,m,text,sizeof(text));row(39+int(i)*18,text,focus==start+i);}
-  if(count>3) {snprintf(text,sizeof(text),"%u/%u",focus/3+1,(count+2)/3);label(text,200,7,MUTED,3);}
+  if(count>3) {snprintf(text,sizeof(text),"%u/%u",focus/3+1,(count+2)/3);label(text,148,13,MUTED,3);}
   if(!count)label(s.screen==Screen::Mode?"Saving capture...":s.screen==Screen::Contacts?"No contacts / wait for announcements":"No messages yet",4,50,MUTED,38);
   if(s.screen==Screen::Settings)label("Keys: blank resets to public default",4,96,AMBER,38);
   else if(s.screen==Screen::Menu) {snprintf(text,sizeof(text),"%.17s / %.18s",m.messages.channel,m.profile);label(text,4,96,MUTED,38);}
@@ -345,8 +351,12 @@ void render(const ui::Model& m) {
   } else if(page==Page::Settings) {
     header("SETTINGS"); status(m);
     char alert[40];snprintf(alert,sizeof(alert),"Alert sound: %s",m.recon_alerts?"ON":"OFF");
-    const char* names[]={"LoRa region","Connection keys", "Automatic uploads",alert,"Retry SD card","Power / save + sleep","Mesh radio / decode settings"};
-    drawMenu(names,7); footer("Up/Down choose  Enter open  Esc back",m);
+    const char* names[]={"LoRa region","Connection keys", "Automatic uploads",alert,"Retry SD card","Power / save + sleep","Mesh radio / decode settings","Alert sounds"};
+    drawMenu(names,8); footer("Up/Down choose  Enter open  Esc back",m);
+  } else if(page==Page::AlertSounds) {
+    header("ALERT SOUNDS");label("Choose a sound to preview",4,26,CYAN,38);
+    drawMenu(tunnel::alerts::galleryNames,tunnel::alerts::galleryCount);
+    footer("Up/Down choose  Enter play  Esc back",m,false);
   } else if(page==Page::MeshSettings) {
     header("MESH CFG");
     label(m.profile[0]?m.profile:"Choose a region in Settings",4,26,CYAN,38);
@@ -537,12 +547,17 @@ bool allowsBackgroundUpload() {return !scratchMemory && page!=Page::Messages && 
 bool allowsUploadJobPolling() {return !scratchMemory && page!=Page::Messages && page!=Page::Edit && page!=Page::Credentials && page!=Page::Power && page!=Page::MeshSettings && page!=Page::MeshChoice;}
 void tick(const Model& model) {
   if(scratchMemory)return;
-  if(!splashShown) {splash();present();splashShown=true;splashAt=millis();return;}
+  if(!splashShown) {splash();drawBatteryIndicator(gfx(),WIDTH-4,5,estimatedBatteryPercent(model.battery),BG,MUTED,CYAN,AMBER);present();splashShown=true;splashAt=millis();return;}
   const uint32_t now=millis();if(now-splashAt<1000)return;
   if(!onboarded) {onboarded=true;if(!model.region_selection_made)openRegions(model,true);}
+  static int paintedBattery=-2;
+  const int battery=estimatedBatteryPercent(model.battery);
+  if(battery!=paintedBattery){dirty=true;paintedBattery=battery;}
   if(!dirty && now-paintedAt<500)return;
   if(!dirty && (page==Page::Edit || page==Page::Detail))return;
-  render(model);present();dirty=false;paintedAt=now;
+  render(model);
+  drawBatteryIndicator(gfx(),WIDTH-4,5,battery,BG,MUTED,CYAN,AMBER);
+  present();dirty=false;paintedAt=now;
 }
 }
 #endif // LORA_TUNNEL_CARDPUTER_ADV

@@ -249,6 +249,16 @@ int main(int argc,char** argv) {
   show(Page::Uploads);focus=6;hw::display().commands.clear();dirty=true;ui::tick(model);
   expect(screenHas("Cancel upload")&&screenHas("3/3"),"Cancel remains reachable on third Uploads page");
   key(input::KeyCode::Select,model);expect(sent.back().action==ui::Action::CancelUpload,"third-page cancel action preserved");
+  show(Page::Settings);focus=7;key(input::KeyCode::Select,model);
+  bool gaugeAtRight=false;
+  for(const auto& c:hw::display().commands)if(c.text=="~81%" && c.x>=WIDTH-40 && c.y<20)gaugeAtRight=true;
+  expect(gaugeAtRight,"ADV battery estimate in the upper-right corner");
+  expect(page==Page::AlertSounds && screenHas("Axon siren"),"keyboard opens siren preview");
+  for(unsigned id=0;id<tunnel::alerts::galleryCount;++id) {
+    focus=id;key(input::KeyCode::Select,model);
+    expect(sent.back().action==ui::Action::PreviewTone && sent.back().field==int(id),"keyboard plays every catalog sound");
+  }
+  key(input::KeyCode::Back,model);expect(page==Page::Settings,"sound gallery returns to Settings");
   messagingChecks(output,model);
   // Every page/focus and long valid model string must remain within 240 x 135.
   model.shutting_down=false;memset(model.notice,'N',sizeof(model.notice)-1);memset(model.upload_status,'U',sizeof(model.upload_status)-1);
