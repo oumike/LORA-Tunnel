@@ -59,7 +59,18 @@ lgfx::LGFX_Sprite vtsMark;
 bool vtsReady=false;
 uint32_t bootAt = 0, paintedAt = 0;
 
-constexpr int FRAME_WIDTH = 240, FRAME_HEIGHT = 320;
+// Menu rectangles and button focus use the same logical coordinate system on both
+// touchscreens. Rasterize the controls at panel resolution and keep glyphs square.
+constexpr int LAYOUT_WIDTH=240, LAYOUT_HEIGHT=320;
+#if defined(LORA_TUNNEL_WIO_L2_PRO)
+constexpr int FRAME_WIDTH=320, FRAME_HEIGHT=240;
+#else
+constexpr int FRAME_WIDTH=240, FRAME_HEIGHT=320;
+#endif
+constexpr int px(int x) {return x*FRAME_WIDTH/LAYOUT_WIDTH;}
+constexpr int py(int y) {return y*FRAME_HEIGHT/LAYOUT_HEIGHT;}
+constexpr int layoutX(int x) {return ((x+1)*LAYOUT_WIDTH-1)/FRAME_WIDTH;}
+constexpr int layoutY(int y) {return ((y+1)*LAYOUT_HEIGHT-1)/FRAME_HEIGHT;}
 constexpr size_t FRAME_BYTES = FRAME_WIDTH * FRAME_HEIGHT * sizeof(uint16_t);
 lgfx::LGFX_Sprite frame;
 void* frameBuffer = nullptr;
@@ -69,6 +80,19 @@ Page paintedPage = Page::Home;
 lgfx::LovyanGFX& gfx() {
   if (buffered) return frame;
   return hw::display();
+}
+
+void fillRect(int x,int y,int w,int h,uint16_t color) {
+  gfx().fillRect(px(x),py(y),px(x+w)-px(x),py(y+h)-py(y),color);
+}
+void drawRect(int x,int y,int w,int h,uint16_t color) {
+  gfx().drawRect(px(x),py(y),px(x+w)-px(x),py(y+h)-py(y),color);
+}
+void fillRoundRect(int x,int y,int w,int h,int radius,uint16_t color) {
+  gfx().fillRoundRect(px(x),py(y),px(x+w)-px(x),py(y+h)-py(y),radius,color);
+}
+void drawRoundRect(int x,int y,int w,int h,int radius,uint16_t color) {
+  gfx().drawRoundRect(px(x),py(y),px(x+w)-px(x),py(y+h)-py(y),radius,color);
 }
 
 void present() {
@@ -94,17 +118,17 @@ void label(const char* value, int x, int y, uint16_t color = WHITE,
   gfx().setTextSize(scale);
   gfx().setTextColor(color);
   gfx().setTextDatum(lgfx::textdatum_t::top_left);
-  gfx().drawString(bounded, x, y);
+  gfx().drawString(bounded, px(x), py(y));
 }
 
 void button(int x, int y, int width, int height, const char* name,
             uint16_t accent = CYAN, bool selected = false) {
-  gfx().fillRoundRect(x, y, width, height, 4, selected ? accent : PANEL);
-  gfx().drawRoundRect(x, y, width, height, 4, accent);
+  fillRoundRect(x, y, width, height, 4, selected ? accent : PANEL);
+  drawRoundRect(x, y, width, height, 4, accent);
   gfx().setTextSize(1);
   gfx().setTextColor(selected ? BG : accent);
   gfx().setTextDatum(lgfx::textdatum_t::middle_center);
-  gfx().drawString(name, x + width / 2, y + height / 2);
+  gfx().drawString(name, px(x + width / 2), py(y + height / 2));
   gfx().setTextDatum(lgfx::textdatum_t::top_left);
 }
 
@@ -116,15 +140,15 @@ void heading(const char* subtitle) {
   // Allocation failure keeps the direct UI usable without periodically blanking
   // the whole LCD. Only page transitions clear it; dynamic regions clear below.
   if (buffered || fullClearNeeded) gfx().fillScreen(BG);
-  else gfx().fillRect(0, 30, FRAME_WIDTH, 16, BG);
+  else fillRect(0, 30, LAYOUT_WIDTH, 16, BG);
   fullClearNeeded = false;
   // Small radio silhouette echoes the splash without decoding PNG each frame.
-  gfx().fillRect(12, 5, 2, 8, GREEN);
-  gfx().drawRoundRect(8, 12, 17, 16, 2, GREEN);
-  gfx().drawRect(12, 15, 9, 5, CYAN);
-  gfx().fillRect(12, 23, 9, 1, GREEN);
+  fillRect(12, 5, 2, 8, GREEN);
+  drawRoundRect(8, 12, 17, 16, 2, GREEN);
+  drawRect(12, 15, 9, 5, CYAN);
+  fillRect(12, 23, 9, 1, GREEN);
   label("LORA TUNNEL", 33, 9, GREEN, 2, 15);
-  if(vtsReady) vtsMark.pushSprite(&gfx(),207,1);
+  if(vtsReady) vtsMark.pushSprite(&gfx(),FRAME_WIDTH-33,1);
   label(subtitle, 9, 32, MUTED, 1, 36);
   if (!buffered) label("UI BUFFER LOW: DIRECT DISPLAY", 3, 0, AMBER, 1, 38);
 }
@@ -140,8 +164,9 @@ void splash() {
                            (uint32_t{logoStart[21]} << 16) |
                            (uint32_t{logoStart[22]} << 8) | logoStart[23];
     if (width && height && width <= 4096 && height <= 4096) {
-      const float scale = 180.0f / std::max(width, height);
-      gfx().drawPng(logoStart, size, 30, 48, 180, 180, 0, 0, scale);
+      const int side=py(180);
+      const float scale = float(side) / std::max(width, height);
+      gfx().drawPng(logoStart, size, (FRAME_WIDTH-side)/2, py(48), side, side, 0, 0, scale);
     }
   }
   label("WIFI + BLE + LORA", 18, 234, CYAN, 2, 18);
@@ -150,7 +175,7 @@ void splash() {
 }
 
 void statusLines(const ui::Model& m) {
-  gfx().fillRect(8, 48, 224, 24, BG);
+  fillRect(8, 48, 224, 24, BG);
   char status[40];
   if (std::isfinite(m.battery) && m.battery > 0) {
     snprintf(status, sizeof(status), "%s %s  %.2fV", m.sd ? "SD OK" : "SD !",
@@ -182,9 +207,9 @@ void sessionControls(const ui::Model& m) {
 }
 
 void modeCard(int top, const char* title, const char* subtitle, uint16_t accent) {
-  gfx().fillRoundRect(8, top, 224, 52, 5, PANEL);
-  gfx().drawRoundRect(8, top, 224, 52, 5, accent);
-  gfx().fillRect(8, top + 9, 4, 34, accent);
+  fillRoundRect(8, top, 224, 52, 5, PANEL);
+  drawRoundRect(8, top, 224, 52, 5, accent);
+  fillRect(8, top + 9, 4, 34, accent);
   label(title, 22, top + 9, accent, 2, 16);
   label(subtitle, 22, top + 35, MUTED, 1, 33);
 }
@@ -197,7 +222,7 @@ void home(const ui::Model& m) {
   modeCard(146, "RECON", m.running && m.recon ? "SESSION RUNNING / TAP TO RETURN" :
            "Indicators / evidence / alerts", CYAN);
   button(8, 208, 224, 34, "SETTINGS / DEVICE PREFERENCES", CYAN);
-  gfx().fillRect(8, 250, 224, 66, BG);
+  fillRect(8, 250, 224, 66, BG);
   button(8,246,224,28,"MESSAGES / MESHTASTIC + MESHCORE",GREEN);
   if (m.notice[0]) label(m.notice, 9, 280, AMBER, 1, 37);
   else label(m.running ? "Capture continues while on Home." : "Choose a mode, then start a session.",
@@ -220,23 +245,23 @@ void wardriver(const ui::Model& m) {
     label(names[i], left + (72 - strlen(names[i]) * 6) / 2, 81, ink, 1, 10);
     label(count, left + (72 - strlen(count) * 6) / 2, 93, ink, 1, 10);
   }
-  gfx().fillRect(8, 110, 224, 22, BG);
+  fillRect(8, 110, 224, 22, BG);
   label(m.running && !m.recon ? "CAPTURING" : "READY", 9, 112, m.running && !m.recon ? GREEN : MUTED, 2, 10);
   label(m.phase[0] ? m.phase : "IDLE", 143, 114, CYAN, 1, 13);
-  gfx().fillCircle(225, 119, 4, m.running && !m.recon ? GREEN : MUTED);
+  gfx().fillCircle(px(225), py(119), 4, m.running && !m.recon ? GREEN : MUTED);
 
   bool any = false;
   for (int i = 0; i < 4; ++i) {
     const char* row = m.recent[tab][i];
-    gfx().fillRoundRect(8, 136 + i * 26, 224, 24, 3, PANEL);
+    fillRoundRect(8, 136 + i * 26, 224, 24, 3, PANEL);
     if (!row[0]) continue;
     any = true;
-    gfx().fillRect(8, 140 + i * 26, 3, 16, GREEN);
+    fillRect(8, 140 + i * 26, 3, 16, GREEN);
     label(row, 16, 140 + i * 26, WHITE, 1, 35);
     if(tab==2)label(m.mesh_recent_detail[i],16,150+i*26,MUTED,1,35);
     else if (strnlen(row, 48) > 35) label(row + 35, 16, 150 + i * 26, MUTED, 1, 12);
   }
-  gfx().fillRect(8, 246, 224, 30, BG);
+  fillRect(8, 246, 224, 30, BG);
   if (!any) {
     label("NO OBSERVATIONS YET", 44, 178, MUTED, 1, 30);
     label(tab == 2 && !m.lora_ready ? "Check LoRa profile / region" :
@@ -298,7 +323,7 @@ void recon(const ui::Model& m) {
   snprintf(text, sizeof(text), "FILTER: %s >", categoryShort(reconFilter));
   button(8, 78, 168, 26, text, CYAN);
   button(184, 78, 48, 26, m.recon_alerts ? "MUTE" : "SOUND", m.recon_alerts ? GREEN : MUTED);
-  gfx().fillRect(8, 110, 224, 22, BG);
+  fillRect(8, 110, 224, 22, BG);
   snprintf(text, sizeof(text), "MATCHES %lu / BUZZER %s", static_cast<unsigned long>(m.recon_total),
            m.recon_alerts ? "ON" : "OFF");
   label(text, 9, 112, CYAN, 1, 35);
@@ -309,12 +334,12 @@ void recon(const ui::Model& m) {
   if (reconPage >= pages) reconPage = pages - 1;
   for (unsigned slot = 0; slot < 2; ++slot) {
     const int top = 136 + slot * 52;
-    gfx().fillRoundRect(8, top, 224, 48, 3, PANEL);
+    fillRoundRect(8, top, 224, 48, 3, PANEL);
     const unsigned offset = reconPage * 2 + slot;
     if (offset >= count) continue;
     const uint8_t i = indices[offset];
     const uint16_t color = confidenceColor(m.recon_confidence[i]);
-    gfx().fillRect(8, top + 6, 3, 36, color);
+    fillRect(8, top + 6, 3, 36, color);
     label(m.recon_recent[i], 16, top + 4, WHITE, 1, 35);
     snprintf(text, sizeof(text), "%s / %s", categoryShort(m.recon_categories[i]), confidenceText(m.recon_confidence[i]));
     label(text, 16, top + 15, color, 1, 35);
@@ -328,11 +353,11 @@ void recon(const ui::Model& m) {
     label("A match is evidence, not identity.", 14, 216, MUTED, 1, 36);
   }
   button(8, 242, 40, 26, "<", CYAN);
-  gfx().fillRect(50, 242, 140, 26, BG);
+  fillRect(50, 242, 140, 26, BG);
   snprintf(text, sizeof(text), "%u/%u  %u RECENT", static_cast<unsigned>(reconPage) + 1, pages, count);
   label(text, 57, 251, MUTED, 1, 22);
   button(192, 242, 40, 26, ">", CYAN);
-  gfx().fillRect(8, 270, 224, 8, BG);
+  fillRect(8, 270, 224, 8, BG);
   if (m.notice[0]) label(m.notice, 9, 270, AMBER, 1, 37);
   else {
     snprintf(text, sizeof(text), "DROP %lu  ERR %lu", static_cast<unsigned long>(m.drops), static_cast<unsigned long>(m.errors));
@@ -350,13 +375,13 @@ void wrapped(const char* value, int x, int y, size_t maximum, uint16_t color) {
 
 void reconDetail() {
   heading("RECON / OBSERVATION EVIDENCE");
-  gfx().fillRoundRect(8, 52, 224, 56, 4, PANEL);
+  fillRoundRect(8, 52, 224, 56, 4, PANEL);
   wrapped(tunnel::recon::categoryName(static_cast<tunnel::recon::Category>(detail.category)), 14, 61, 64, CYAN);
   label(confidenceText(detail.confidence), 14, 93, confidenceColor(detail.confidence), 1, 36);
-  gfx().fillRoundRect(8, 118, 224, 56, 4, PANEL);
+  fillRoundRect(8, 118, 224, 56, 4, PANEL);
   label("OBSERVED SUMMARY", 14, 126, GREEN, 1, 36);
   wrapped(detail.title, 14, 143, sizeof(detail.title), WHITE);
-  gfx().fillRoundRect(8, 184, 224, 64, 4, PANEL);
+  fillRoundRect(8, 184, 224, 64, 4, PANEL);
   label("MATCH EVIDENCE", 14, 192, GREEN, 1, 36);
   wrapped(detail.evidence[0] ? detail.evidence : "No further evidence reported", 14, 210, sizeof(detail.evidence), WHITE);
   label("Evidence does not confirm identity.", 14, 259, MUTED, 1, 36);
@@ -378,7 +403,7 @@ void settings(const ui::Model& m) {
 
 void meshSettings(const ui::Model& m) {
   heading("MESH RADIO / DECODE SETTINGS");
-  gfx().fillRect(0,47,FRAME_WIDTH,227,BG);
+  fillRect(0,47,LAYOUT_WIDTH,227,BG);
   label(m.profile[0]?m.profile:"Choose a region in Settings",9,49,CYAN,1,37);
   for(unsigned i=0;i<ui::mesh_settings::FieldCount;++i) {
     char summary[37];ui::mesh_settings::summary(i,m,summary,sizeof(summary));
@@ -392,7 +417,7 @@ void meshSettings(const ui::Model& m) {
 
 void meshChoices(const ui::Model& m) {
   heading(ui::mesh_settings::fieldTitles[meshField]);
-  gfx().fillRect(0,47,FRAME_WIDTH,227,BG);
+  fillRect(0,47,LAYOUT_WIDTH,227,BG);
   const auto choice=ui::mesh_settings::option(meshField,meshChoice,m);
   const unsigned count=ui::mesh_settings::count(meshField,m);
   char text[64];
@@ -427,7 +452,7 @@ void meshChoices(const ui::Model& m) {
 
 void credentials(const ui::Model& m) {
   heading("SD CONFIG / CONNECTION KEYS");
-  if (!buffered) gfx().fillRect(0, 250, FRAME_WIDTH, 24, BG);
+  if (!buffered) fillRect(0, 250, LAYOUT_WIDTH, 24, BG);
   for (int i = 0; i < 5; ++i) button(8, 48 + i * 34, 224, 29, fields[i], i < 3 ? GREEN : CYAN);
   label("Tap a field to enter a replacement.", 12, 224, MUTED, 1, 36);
   label("Secrets are stored on the SD card.", 12, 237, MUTED, 1, 36);
@@ -470,8 +495,8 @@ void regions(const ui::Model& m) {
   button(124,280,108,32,"SAVE REGION",regionSelected<0?MUTED:GREEN);
 }
 void powerPopup(const ui::Model& m) {
-  gfx().fillRoundRect(8,72,224,190,8,PANEL);
-  gfx().drawRoundRect(8,72,224,190,8,AMBER);
+  fillRoundRect(8,72,224,190,8,PANEL);
+  drawRoundRect(8,72,224,190,8,AMBER);
   label(m.shutting_down?"SAVING + SHUTTING DOWN":"POWER OFF?",17,87,AMBER,1,35);
   label("Stop capture and save the session",17,113,WHITE,1,34);
   label("before entering low-power sleep.",17,129,WHITE,1,34);
@@ -499,7 +524,7 @@ void messageScreen(const ui::Model& m) {
   using ui::messages::Screen;
   auto& s=messageState;heading(ui::messages::title(s));
   ui::messages::refreshRecord(s,m);
-  gfx().fillRect(0,47,FRAME_WIDTH,227,BG);
+  fillRect(0,47,LAYOUT_WIDTH,227,BG);
   char text[80];
   if(s.screen==Screen::Contact||s.screen==Screen::Trust) {
     snprintf(text,sizeof(text),"%.25s !%08lX",s.contact.name,(unsigned long)s.contact.node);label(text,9,50,CYAN,1,37);
@@ -578,10 +603,10 @@ const char* keyRow(int row) {
 
 void drawKeyboard() {
   heading(messageEditor&&messageState.composing?"COMPOSE / SEND ON SELECTED MESH":"ENTER VALUE / LOCAL SD STORAGE");
-  if (!buffered) gfx().fillRect(0, 110, FRAME_WIDTH, 134, BG);
+  if (!buffered) fillRect(0, 110, LAYOUT_WIDTH, 134, BG);
   label(messageEditor?(messageState.error[0]?messageState.error:ui::messages::editTitle(messageState)):fields[field], 9, 50, messageEditor&&messageState.error[0]?AMBER:GREEN, 1, 36);
-  gfx().fillRoundRect(8, 66, 224, 36, 3, PANEL);
-  gfx().drawRoundRect(8, 66, 224, 36, 3, BORDER);
+  fillRoundRect(8, 66, 224, 36, 3, PANEL);
+  drawRoundRect(8, 66, 224, 36, 3, BORDER);
   char view[35]{};
   const size_t visible = std::min(inputSize, size_t{33});
   const bool secret = messageEditor?ui::messages::secret(messageState):field == 1 || field == 2 || field == 4;
@@ -843,8 +868,8 @@ void drawFocus(const ui::Model& m) {
   if (!count) return;
   if (focusIndex < 0 || static_cast<size_t>(focusIndex) >= count) focusIndex = 0;
   const Rect& r = targets[focusIndex];
-  gfx().drawRoundRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4, 5, WHITE);
-  gfx().drawRoundRect(r.x - 1, r.y - 1, r.w + 2, r.h + 2, 4, WHITE);
+  drawRoundRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4, 5, WHITE);
+  drawRoundRect(r.x - 1, r.y - 1, r.w + 2, r.h + 2, 4, WHITE);
   previousFocus = r;
   previousFocusDrawn = true;
 }
@@ -959,7 +984,7 @@ void tick(const Model& model) {
     touchReleasePending = false;
     if (!wasPressed) {
       focusVisible = false; focusIndex = -1;
-      touchAction(x, y, model);
+      touchAction(layoutX(x), layoutY(y), model);
     }
     wasPressed = true;
   } else if (wasPressed) {
@@ -974,8 +999,8 @@ void tick(const Model& model) {
   // clearing the whole display. Buffered rendering clears only offscreen RAM.
   if (!buffered && !fullClearNeeded && previousFocusDrawn) {
     const Rect& r = previousFocus;
-    gfx().drawRoundRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4, 5, BG);
-    gfx().drawRoundRect(r.x - 1, r.y - 1, r.w + 2, r.h + 2, 4, BG);
+    drawRoundRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4, 5, BG);
+    drawRoundRect(r.x - 1, r.y - 1, r.w + 2, r.h + 2, 4, BG);
   }
   if (page == Page::Home) home(model);
   else if (page == Page::Wardriver) wardriver(model);

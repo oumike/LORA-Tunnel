@@ -2,7 +2,7 @@
 #include "config_document.h"
 #include "credential_validation.h"
 #include <ArduinoJson.h>
-#include <SD.h>
+#include "storage_card.h"
 #include <Preferences.h>
 #include <strings.h>
 #include <cmath>
@@ -85,12 +85,12 @@ struct ScopedConfigDocument {
   void* fileBuffer() { return nullptr; }
 };
 using ConfigFile=File;
-bool exists(const char* filename) { return SD.exists(filename); }
-bool removeFile(const char* filename) { return SD.remove(filename); }
-bool renameFile(const char* from,const char* to) { return SD.rename(from,to); }
-bool makeDirectory() { SD.mkdir("/lora-tunnel");return true; }
+bool exists(const char* filename) { return storageCard.exists(filename); }
+bool removeFile(const char* filename) { return storageCard.remove(filename); }
+bool renameFile(const char* from,const char* to) { return storageCard.rename(from,to); }
+bool makeDirectory() { storageCard.mkdir("/lora-tunnel");return true; }
 bool openFile(ConfigFile& file,const char* filename,bool write,void*) {
-  file=SD.open(filename,write?FILE_WRITE:FILE_READ);return bool(file);
+  file=storageCard.open(filename,write?FILE_WRITE:FILE_READ);return bool(file);
 }
 bool closeFile(ConfigFile& file) { const bool ok=!file.getWriteError();file.close();return ok; }
 #endif

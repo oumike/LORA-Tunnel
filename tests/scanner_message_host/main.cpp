@@ -34,7 +34,11 @@ constexpr bool LORA_SHARED_WITH_SD=true;
 constexpr float LORA_TCXO_VOLTS=3.0f;
 #else
 constexpr bool LORA_SHARED_WITH_SD=false;
+#if defined(LORA_TUNNEL_WIO_L2_PRO)
+constexpr float LORA_TCXO_VOLTS=3.0f;
+#else
 constexpr float LORA_TCXO_VOLTS=1.8f;
+#endif
 #endif
 constexpr bool LORA_USE_LDO=false;
 constexpr unsigned FEM_CTX=5,FEM_ENABLE=2;
@@ -161,13 +165,13 @@ int main(){using namespace tunnel;
   expect(!scannersMessagesBegin(mesh::Protocol::MeshCore),"second owner cannot enter Messages");
   txStart();expect(!radioListening&&messaging::completions==0&&radio.drive==0,"TX waits for completion with conservative drive");
   expect(radio.transmitted==std::vector<std::uint8_t>(messaging::packet,messaging::packet+32),"driver receives unchanged stable frame bytes");
-#if !defined(LORA_TUNNEL_CARDPUTER_ADV)
+#if !defined(LORA_TUNNEL_CARDPUTER_ADV) && !defined(LORA_TUNNEL_WIO_L2_PRO)
   expect(radio.pins[0]==5&&radio.pins[1]==2&&hw::ctx==HIGH&&hw::csd==HIGH,"Heltec TX drives CTX high and enables FEM despite RX LNA");
 #endif
   serviceMessages();expect(messaging::completions==0&&chatPhase==ChatPhase::Transmit,"no false delivery before TX_DONE");
   nowMs=100;radio.flags=RADIOLIB_SX126X_IRQ_TX_DONE;serviceMessages();
   expect(chatPhase==ChatPhase::Receive&&radioListening&&messaging::lastSuccess&&messaging::completions==1,"TX_DONE completes once and restores RX");
-#if !defined(LORA_TUNNEL_CARDPUTER_ADV)
+#if !defined(LORA_TUNNEL_CARDPUTER_ADV) && !defined(LORA_TUNNEL_WIO_L2_PRO)
   expect(hw::ctx==LOW&&hw::csd==HIGH,"Heltec receive restores configured LNA CTX low");
 #endif
   expect(!busHeld,"main callbacks execute after SPI unlock");

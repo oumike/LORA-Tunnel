@@ -61,7 +61,8 @@ The imported vendor data contains 201 public-fact rows with per-row evidence and
 | --- | --- | --- |
 | pioarduino platform | 55.03.312-1 | [Platform build scripts](https://github.com/pioarduino/platform-espressif32/tree/55.03.312-1), Apache-2.0 base |
 | Arduino-ESP32 | 3.3.12 | [Espressif core](https://github.com/espressif/arduino-esp32/tree/3.3.12), LGPL-2.1-or-later core with component-specific exceptions/notices; ESP-IDF dependencies have their own licenses |
-| LovyanGFX | 1.2.24 | [Library](https://github.com/lovyan03/LovyanGFX/tree/1.2.24), BSD-2-Clause project plus bundled component notices in license.txt |
+| LovyanGFX (Wio Tracker L2 Pro) | 1.3.0 | [Library and bundled component notices](https://github.com/lovyan03/LovyanGFX/tree/1.3.0). Supplies the NV3031B QSPI panel driver. |
+| LovyanGFX (Heltec) | 1.2.24 | [Library](https://github.com/lovyan03/LovyanGFX/tree/1.2.24), BSD-2-Clause project plus bundled component notices in license.txt |
 | NimBLE-Arduino | 2.5.2 | [Library](https://github.com/h2zero/NimBLE-Arduino/tree/2.5.2), Apache-2.0; bundled NimBLE/tinycrypt notices retained |
 | RadioLib | 7.8.1 | [Library](https://github.com/jgromes/RadioLib/tree/7.8.1), MIT |
 | TinyGPSPlus | 1.1.0 package | [Library](https://github.com/mikalhart/TinyGPSPlus), LGPL-2.1-or-later per source headers |

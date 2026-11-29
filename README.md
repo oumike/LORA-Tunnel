@@ -1,10 +1,10 @@
 # LORA Tunnel
 
-**LORA Tunnel 0.6.0 · MIT open source**
+**LORA Tunnel · MIT open source**
 
 LORA Tunnel turns a supported handheld into a standalone Wi-Fi, Bluetooth Low Energy and LoRa wardriving recorder. It captures radio observations, adds receiver time and location when GNSS provides them, and saves sessions to microSD for later review and export. A separate Recon mode groups supported Wi-Fi/BLE indicators and provides optional audible alerts. The Messages mode provides Meshtastic and MeshCore channel and private messaging when capture is stopped.
 
-The firmware runs on **Heltec WiFi LoRa 32 Expansion Kit V2 / V4-R8** and **M5Stack Cardputer ADV with Cap LoRa-1262 (U214)**. Each board has its own binary. Capture runs on the handheld without a laptop, phone or Kismet server.
+The firmware runs on **Heltec WiFi LoRa 32 Expansion Kit V2 / V4-R8**, **M5Stack Cardputer ADV with Cap LoRa-1262 (U214)** and **Seeed Studio Wio Tracker L2 Pro**. Each board has its own binary. Capture runs on the handheld without a laptop, phone or Kismet server.
 
 <p align="center"><img src="assets/lora-tunnel-radio-logo.png" width="120" alt="LORA Tunnel"></p>
 
@@ -30,6 +30,7 @@ Combined wardriving uses one selected profile per protocol and a default 30-seco
 
 | Target | Required hardware | Interface and memory |
 | --- | --- | --- |
+| Wio | [Seeed Studio Wio Tracker L2 Pro](docs/WIO_TRACKER_L2_PRO.md) | 320 × 240 touchscreen, 16 MB flash, 8 MB PSRAM, SX1262, L76K GNSS and microSD |
 | Heltec | [WiFi LoRa 32 Expansion Kit V2 / V4-R8](https://heltec.org/project/v4-r8-ex/), 863–928 MHz variant | 240 × 320 touchscreen, 16 MB flash, 8 MB PSRAM, onboard GNSS and microSD |
 | Cardputer | [Cardputer ADV](https://docs.m5stack.com/en/core/Cardputer-Adv) with [Cap LoRa-1262, U214](https://docs.m5stack.com/en/cap/Cap_LoRa-1262), 868–923 MHz | 240 × 135 display, physical keyboard, 8 MB flash, no PSRAM; cap supplies LoRa and GNSS |
 

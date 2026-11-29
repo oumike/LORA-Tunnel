@@ -12,11 +12,12 @@ namespace textdatum_t { constexpr int top_left=0,middle_center=1; }
 struct Command { std::string kind,text; int x=0,y=0,w=0,h=0,r=0,color=0,scale=1; };
 class LovyanGFX {
 public:
-  int width=240;
-#if defined(LORA_TUNNEL_CARDPUTER_ADV)
-  int height=135;
+#if defined(LORA_TUNNEL_WIO_L2_PRO)
+  int width=320, height=240;
+#elif defined(LORA_TUNNEL_CARDPUTER_ADV)
+  int width=240, height=135;
 #else
-  int height=320;
+  int width=240, height=320;
 #endif
   int scale=1,ink=65535,datum=textdatum_t::top_left;
   uint8_t* framebuffer=nullptr;

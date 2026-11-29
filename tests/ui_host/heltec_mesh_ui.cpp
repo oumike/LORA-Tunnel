@@ -40,7 +40,7 @@ bool screenHas(const char* text) {for(const auto& c:gfx().commands)if(c.text.fin
 void tap(int x,int y,const ui::Model& m) {touchAction(uint16_t(x),uint16_t(y),m);paint(m);}
 void press(uint8_t key,const ui::Model& m) {ui::navigation(key,m);paint(m);}
 void touchTick(hw::TouchState state,uint16_t x,uint16_t y,uint32_t elapsed,const ui::Model& m) {
-  hostMillis+=elapsed;hw::hostTouchState=state;hw::hostTouchX=x;hw::hostTouchY=y;
+  hostMillis+=elapsed;hw::hostTouchState=state;hw::hostTouchX=px(x);hw::hostTouchY=py(y);
   ui::tick(m);
 }
 void touchTick(bool pressed,uint16_t x,uint16_t y,uint32_t elapsed,const ui::Model& m) {
@@ -231,5 +231,5 @@ int main(int argc,char** argv) {
   messagingChecks(output,model);
   touchGestureChecks();
   expect(!hostAllocationCount,"mesh and messaging pages require no new framebuffer allocation");
-  std::cout<<"Heltec mesh UI: "<<assertions<<" checks passed; all draw and button-focus bounds checked. Synthetic previews only.\n";
+  std::cout<<"Touch UI "<<FRAME_WIDTH<<" x "<<FRAME_HEIGHT<<": "<<assertions<<" checks passed; all draw and button-focus bounds checked. Synthetic previews only.\n";
 }
