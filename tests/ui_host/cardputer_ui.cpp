@@ -35,7 +35,7 @@ void messagingChecks(const char* output,ui::Model& m) {
   show(Page::Home);textKey('c',m);expect(page==Page::Messages&&messageState.screen==Screen::Mode,"Home C opens separate message protocol selection");capture(output,"messages-protocol",m);
   const auto before=sent.size();key(input::KeyCode::Select,m);
   expect(sent.size()==before+1&&sent.back().action==ui::Action::StartMessages&&sent.back().field==1,"Meshtastic requires explicit start and never switches capture mode");
-  m.messages.active=true;capture(output,"messages-menu",m);expect(!ui::allowsBackgroundUpload()&&!ui::allowsUploadJobPolling(),"messaging suppresses network upload scheduling");
+  m.messages.active=true;capture(output,"channel-chat",m);textKey('o',m);capture(output,"messages-menu",m);expect(!ui::allowsBackgroundUpload()&&!ui::allowsUploadJobPolling(),"messaging suppresses network upload scheduling");
   focus=4;const auto noTx=sent.size();key(input::KeyCode::Select,m);expect(messageState.screen==Screen::TxConfirm&&sent.size()==noTx,"TX cannot turn on from a single menu selection");capture(output,"messages-enable-tx",m);
   key(input::KeyCode::Select,m);expect(sent.size()==noTx&&!m.messages.tx_enabled,"TX confirmation defaults to Cancel");
   focus=4;key(input::KeyCode::Select,m);key(input::KeyCode::Down,m);key(input::KeyCode::Select,m);
@@ -65,16 +65,16 @@ void messagingChecks(const char* output,ui::Model& m) {
   messageState.screen=Screen::Settings;show(Page::Messages);focus=2;key(input::KeyCode::Select,m);expect(page==Page::Edit&&inputLength==0,"channel key editor starts blank");capture(output,"messages-key-blank",m);textKey('Q',m);const auto invalid=sent.size();key(input::KeyCode::Select,m);expect(sent.size()==invalid&&page==Page::Edit,"invalid hexadecimal key rejected");
   key(input::KeyCode::Backspace,m);for(unsigned i=0;i<32;++i)textKey('A',m);capture(output,"messages-key-masked",m);expect(!screenHas("AAAA"),"messaging key is masked in rendered commands");key(input::KeyCode::Select,m);expect(sent.back().action==ui::Action::SaveMessagingSetting&&sent.back().field==2&&sent.back().value.size()==32,"masked channel key emitted only on Save");
   messageState.screen=Screen::Settings;show(Page::Messages);capture(output,"messages-settings",m);focus=4;capture(output,"messages-settings-more",m);key(input::KeyCode::Select,m);textKey('8',m);const auto badHop=sent.size();key(input::KeyCode::Select,m);expect(sent.size()==badHop&&messageState.error[0],"hop8 rejected");key(input::KeyCode::Backspace,m);textKey('3',m);key(input::KeyCode::Select,m);expect(sent.back().field==4&&sent.back().value=="3","hop0..7 accepted");
-  for(Screen screen:{Screen::Mode,Screen::Menu,Screen::Inbox,Screen::Detail,Screen::Contacts,Screen::Contact,Screen::Trust,Screen::Settings,Screen::TxConfirm,Screen::Identity}) {
+  for(Screen screen:{Screen::Mode,Screen::Chat,Screen::Directs,Screen::Thread,Screen::Menu,Screen::Inbox,Screen::Detail,Screen::Contacts,Screen::Contact,Screen::Trust,Screen::Settings,Screen::TxConfirm,Screen::Identity}) {
     messageState.screen=screen;show(Page::Messages);const unsigned count=std::max(1U,ui::messages::count(messageState,m));
     for(unsigned i=0;i<count;++i) {focus=i;dirty=true;ui::tick(m);++assertions;}
   }
   messageState.screen=Screen::Identity;show(Page::Messages);capture(output,"messages-identity",m);
-  messageState.screen=Screen::Menu;show(Page::Messages);key(input::KeyCode::Back,m);expect(page==Page::Home&&sent.back().action==ui::Action::StopMessages,"leaving message mode explicitly stops radio and returns Home");
+  messageState.screen=Screen::Chat;show(Page::Messages);const auto beforeHide=sent.size();key(input::KeyCode::Back,m);expect(page==Page::Home&&sent.size()==beforeHide,"Back returns Home with chat still receiving");
   m.messages.active=false;show(Page::Home);textKey('c',m);focus=1;key(input::KeyCode::Select,m);expect(sent.back().action==ui::Action::StartMessages&&sent.back().field==2,"MeshCore protocol is independently selectable");
   m.messages.protocol=Protocol::MeshCore;m.messages.active=true;std::strcpy(m.messages.channel,"Public");capture(output,"messages-meshcore",m);
-  messageState.screen=Screen::Menu;m.messages.tx_enabled=false;focus=1;key(input::KeyCode::Select,m);textKey('Q',m);const auto off=sent.size();key(input::KeyCode::Select,m);expect(sent.size()==off&&page==Page::Edit&&messageState.error[0],"TX-off composer cannot emit a send action");key(input::KeyCode::Back,m);
-  messageState.screen=Screen::Menu;key(input::KeyCode::Back,m);m.messages={};m.running=true;textKey('c',m);key(input::KeyCode::Select,m);expect(messageState.screen==Screen::Mode&&sent.back().action==ui::Action::StartMessages,"running capture keeps protocol chooser visible for root's stop/save notice");key(input::KeyCode::Back,m);m.running=false;messageEditor=false;
+  messageState.screen=Screen::Menu;m.messages.tx_enabled=false;focus=1;const auto off=sent.size();key(input::KeyCode::Select,m);expect(sent.size()==off&&messageState.screen==Screen::TxConfirm,"Write offers TX confirmation before typing");focus=1;key(input::KeyCode::Select,m);expect(page==Page::Edit&&sent.back().action==ui::Action::ToggleMessageTx,"confirm opens composer without sending");textKey('Q',m);key(input::KeyCode::Select,m);expect(sent.size()==off+1&&page==Page::Edit&&messageState.error[0],"failed TX enable cannot emit a send action");key(input::KeyCode::Back,m);
+  messageState.screen=Screen::Chat;key(input::KeyCode::Back,m);m.messages={};m.running=true;textKey('c',m);key(input::KeyCode::Select,m);expect(messageState.screen==Screen::Mode&&sent.back().action==ui::Action::StopCapture,"running capture offers explicit stop/save before starting chat");key(input::KeyCode::Back,m);m.running=false;messageEditor=false;
 }
 }
 int main(int argc,char** argv) {

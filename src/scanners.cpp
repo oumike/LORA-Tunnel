@@ -1073,7 +1073,7 @@ const char* scanPhase() {
   if(quietLatched.load(std::memory_order_relaxed)) return "Quiet until reboot";
   switch(phase) { case Phase::Wifi:return "Wi-Fi passive"; case Phase::WifiResults:return "Wi-Fi results"; case Phase::ReconWifi:return "Recon Wi-Fi frames"; case Phase::Ble:return "BLE passive"; case Phase::Guard:return "Radio guard"; default:return "Ready"; }
 }
-bool scannersMessagesBegin(mesh::Protocol protocol) {
+bool scannersMessagesBegin(mesh::Protocol protocol,const char* publicPreset) {
   if(capturing.load()||quietLatched.load()||chatPhase!=ChatPhase::Off||!radioInitialized||!radioOK||!config.lora_enabled||!messaging::active())return false;
   const unsigned slot=protocol==mesh::Protocol::Meshtastic?0:protocol==mesh::Protocol::MeshCore?1:2;
   if(slot>1||!radioProfiles[slot].frequency_mhz)return false;
@@ -1083,7 +1083,15 @@ bool scannersMessagesBegin(mesh::Protocol protocol) {
   // A custom primary channel changes Meshtastic's AUTO frequency. Explicit
   // slots and custom raw PHY settings remain literal. This temporary tuning
   // never replaces the saved passive wardriving profile.
-  if(slot==0&&config.messages.meshtastic_channel[0]&&!config.meshtastic_slot){
+  if(publicPreset[0]) {
+    lora_profiles::Profile selected;
+    const auto* modem=lora_profiles::findModemPreset(publicPreset);
+    if(slot!=0 || !modem || !lora_profiles::makeProfile(config.region,publicPreset,0,selected) ||
+       !lora_profiles::selectable(selected))return false;
+    target.frequency_mhz=float(selected.frequency_mhz);target.bandwidth_khz=float(selected.bandwidth_khz);
+    target.sf=selected.sf;target.cr=selected.cr;target.preamble_symbols=selected.preamble;
+    strlcpy(target.name,modem->name,sizeof(target.name));
+  } else if(slot==0&&config.messages.meshtastic_channel[0]&&!config.meshtastic_slot){
     const auto* region=lora_profiles::find(config.region);
     const auto* modem=lora_profiles::findModemPreset(config.meshtastic_preset);
     if(region&&modem){

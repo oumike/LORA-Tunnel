@@ -128,7 +128,7 @@ void back(const ui::Model& m) {
   show(Page::Home);
 }
 unsigned menuCount(const ui::Model& m) {
-  if(page==Page::Messages)return ui::messages::count(messageState,m);
+  if(page==Page::Messages)return ui::messages::count(messageState,m)+(ui::messages::feed(messageState.screen)?3:0);
   if(page==Page::Home)return 4;
   if(page==Page::Settings)return 7;
   if(page==Page::MeshSettings)return ui::mesh_settings::FieldCount;
@@ -141,7 +141,9 @@ void select(const ui::Model& m) {
   if(page==Page::Home) {
     if(focus<2)openMode(focus==1,m);else if(focus==2)openSettings();else {ui::messages::open(messageState,m);show(Page::Messages);}
   } else if(page==Page::Messages) {
-    const auto result=ui::messages::choose(messageState,focus,m,handler);
+    const bool feed=ui::messages::feed(messageState.screen);
+    const auto result=feed && focus<3?ui::messages::feedAction(messageState,focus,m):
+        ui::messages::choose(messageState,feed?focus-3:focus,m,handler);
     if(result==ui::messages::Result::Exit)show(Page::Home);
     else if(result==ui::messages::Result::Edit) {messageEditor=true;eraseInput();editError[0]=0;show(Page::Edit);}
     else show(Page::Messages);
@@ -220,9 +222,31 @@ void wrapped(const char* text,int y,size_t capacity,uint16_t color) {
 }
 void drawMessages(const ui::Model& m) {
   using ui::messages::Screen;
-  auto& s=messageState;header(ui::messages::title(s));
-  ui::messages::refreshRecord(s,m);
+  auto& s=messageState;ui::messages::refreshRecord(s,m);
+  header(ui::messages::title(s));
   char text[80];
+  if(ui::messages::feed(s.screen)) {
+    const unsigned count=ui::messages::count(s,m);
+    focus=std::min(focus,count+2);
+    snprintf(text,sizeof(text),"%s / %.19s",ui::messages::protocolName(m.messages.protocol),
+             s.screen==Screen::Thread?s.record.name:m.messages.channel);
+    label(text,4,25,CYAN,38);
+    const unsigned start=focus<3?0:(focus-3)/2*2;
+    for(unsigned i=0;i<2 && start+i<count;++i) {
+      ui::messages::row(s,start+i,m,text,sizeof(text));row(39+int(i)*15,text,focus==3+start+i);
+    }
+    if(!count)label(s.screen==Screen::Directs?"No DMs yet. Choose New DM.":"Listening for messages...",4,44,MUTED,38);
+    snprintf(text,sizeof(text),"DMs (%u)",ui::messages::dmCount(m));
+    const char* actions[]={s.screen==Screen::Thread?"Reply":s.screen==Screen::Directs?"New DM":"Write",s.screen==Screen::Chat?text:"Channel","Options"};
+    for(unsigned i=0;i<3;++i) {
+      const int x=3+int(i)*80;
+      gfx().fillRoundRect(x,71,74,18,3,focus==i?GREEN:PANEL);
+      label(actions[i],x+4,75,focus==i?BG:WHITE,11);
+    }
+    label(m.profile,4,94,MUTED,38);
+    label(s.error[0]?s.error:m.notice[0]?m.notice:m.messages.status,4,108,AMBER,38);
+    footer("W Write   D DMs/Channel   O Options",m,false);return;
+  }
   if(s.screen==Screen::Identity) {
     label(m.messages.name,4,26,GREEN,38);label(m.messages.channel,4,39,CYAN,38);
     label(m.profile,4,52,WHITE,38);
@@ -235,7 +259,8 @@ void drawMessages(const ui::Model& m) {
     label(text,4,26,CYAN,38);label(tunnel::messaging::deliveryName(s.record.delivery),4,38,s.record.delivery==tunnel::messaging::Delivery::Delivered?GREEN:AMBER,38);
     wrapped(s.record.text,51,sizeof(s.record.text),WHITE);
     label(s.record.authenticated?"Authenticated message":"Sender identity not authenticated",4,98,s.record.authenticated?GREEN:AMBER,38);
-    footer("Esc return to inbox",m,false);return;
+    label(s.error[0]?s.error:"Enter to reply",4,110,s.error[0]?AMBER:GREEN,38);
+    footer("Enter reply   Esc back",m,false);return;
   }
   if(s.screen==Screen::Contact || s.screen==Screen::Trust) {
     snprintf(text,sizeof(text),"%s !%08lX",s.contact.name,(unsigned long)s.contact.node);
@@ -261,7 +286,7 @@ void drawMessages(const ui::Model& m) {
   const unsigned start=focus/3*3;
   for(unsigned i=0;i<3 && start+i<count;++i) {ui::messages::row(s,start+i,m,text,sizeof(text));row(39+int(i)*18,text,focus==start+i);}
   if(count>3) {snprintf(text,sizeof(text),"%u/%u",focus/3+1,(count+2)/3);label(text,200,7,MUTED,3);}
-  if(!count)label(s.screen==Screen::Contacts?"No contacts / wait for announcements":"No messages yet",4,50,MUTED,38);
+  if(!count)label(s.screen==Screen::Mode?"Saving capture...":s.screen==Screen::Contacts?"No contacts / wait for announcements":"No messages yet",4,50,MUTED,38);
   if(s.screen==Screen::Settings)label("Keys: blank resets to public default",4,96,AMBER,38);
   else if(s.screen==Screen::Menu) {snprintf(text,sizeof(text),"%.17s / %.18s",m.messages.channel,m.profile);label(text,4,96,MUTED,38);}
   else label(m.messages.status,4,96,MUTED,38);
@@ -294,8 +319,13 @@ void render(const ui::Model& m) {
     if(tab==2 && !m.drops && !m.errors)snprintf(text,sizeof(text),"RX %s",m.profile[0]?m.profile:"Choose LoRa region");
     else snprintf(text,sizeof(text),"Drop:%lu Err:%lu  %s",(unsigned long)m.drops,(unsigned long)m.errors,m.gps?"GNSS FIX":"NO FIX");
     label(text,4,97,(m.drops||m.errors)?AMBER:MUTED,38);
-    if(tab==2)label(m.lora_detail,4,108,CYAN,38);
-    footer("Space Start/Stop  Left/Right  S Setup",m);
+    if(tab==2) {
+      const auto* latest=ui::messages::latestChannel(m);
+      if(latest)snprintf(text,sizeof(text),"%.12s: %.24s",latest->outgoing?"You":latest->name,latest->text);
+      else snprintf(text,sizeof(text),"%s",m.messages.active?"Chat listening / waiting for text":m.last_channel_text[0]?m.last_channel_text:m.lora_detail);
+      label(text,4,108,CYAN,38);
+    }
+    footer(m.messages.active?"C Messages   Space stops chat":tab==2?"C Messages  Space Start/Stop  <> Tabs":"Space Start/Stop  Left/Right  S Setup",m);
   } else if(page==Page::Recon) {
     header("RECON"); status(m);
     snprintf(text,sizeof(text),"< %s > %lu matches %s",categories[filter],(unsigned long)m.recon_total,m.recon_alerts?"SOUND":"MUTE");
@@ -469,10 +499,14 @@ void keyboard(const input::KeyEvent& event,const Model& model) {
     else if(c=='`')code=KeyCode::Back;
     else if(page==Page::Home && (c=='w'||c=='W')) {openMode(false,model);return;}
     else if(page==Page::Home && (c=='r'||c=='R')) {openMode(true,model);return;}
-    else if(page==Page::Home && (c=='c'||c=='C')) {ui::messages::open(messageState,model);show(Page::Messages);return;}
+    else if(page==Page::Messages && ui::messages::feed(messageState.screen) &&
+            (c=='w'||c=='W'||c=='d'||c=='D'||c=='o'||c=='O')) {
+      focus=(c=='w'||c=='W')?0:(c=='d'||c=='D')?1:2;select(model);return;
+    }
+    else if((page==Page::Home || (page==Page::Drive && tab==2)) && (c=='c'||c=='C')) {ui::messages::open(messageState,model);show(Page::Messages);return;}
     else if((page==Page::Home || page==Page::Drive || page==Page::Recon) && (c=='s'||c=='S')) {openSettings();return;}
     else if((page==Page::Drive || page==Page::Recon) && c==' ') {
-      if(model.recon==(page==Page::Recon))emit(Action::ToggleSession);dirty=true;return;
+      if(model.recon==(page==Page::Recon))emit(model.messages.active?Action::StopMessages:Action::ToggleSession);dirty=true;return;
     } else if(page==Page::Recon && (c=='m'||c=='M')) {emit(Action::ToggleAlerts,model.recon_alerts?0:1);dirty=true;return;}
     else return;
   }

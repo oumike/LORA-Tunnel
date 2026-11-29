@@ -203,7 +203,7 @@ bool modeMatches(const ui::Model& m) {
 }
 
 void sessionControls(const ui::Model& m) {
-  const char* name = !modeMatches(m) ? "SWITCHING..." : m.running ? "STOP + SAVE" :
+  const char* name = m.messages.active?"STOP CHAT":!modeMatches(m) ? "SWITCHING..." : m.running ? "STOP + SAVE" :
                      page == Page::Recon ? "START RECON" : "START DRIVE";
   button(8, 280, 48, 32, "HOME", CYAN);
   button(64, 280, 108, 32, name, m.running ? AMBER : GREEN, true);
@@ -229,7 +229,7 @@ void home(const ui::Model& m) {
   fillRect(8, 250, 224, 66, BG);
   button(8,246,224,28,"MESSAGES / MESHTASTIC + MESHCORE",GREEN);
   if (m.notice[0]) label(m.notice, 9, 280, AMBER, 1, 37);
-  else label(m.running ? "Capture continues while on Home." : "Choose a mode, then start a session.",
+  else label(m.messages.active?"Chat active / tap Messages to return":m.running ? "Capture continues while on Home." : "Choose a mode, then start a session.",
              9, 280, MUTED, 1, 37);
   label(m.buttons_enabled ? NAV_HELP : "TOUCH CONTROL / BUTTONS OFF", 9, 300, MUTED, 1, 37);
 }
@@ -255,7 +255,7 @@ void wardriver(const ui::Model& m) {
   gfx().fillCircle(px(225), py(119), 4, m.running && !m.recon ? GREEN : MUTED);
 
   bool any = false;
-  for (int i = 0; i < 4; ++i) {
+  for (int i = 0; i < (tab==2?3:4); ++i) {
     const char* row = m.recent[tab][i];
     fillRoundRect(8, 136 + i * 26, 224, 24, 3, PANEL);
     if (!row[0]) continue;
@@ -266,17 +266,27 @@ void wardriver(const ui::Model& m) {
     else if (strnlen(row, 48) > 35) label(row + 35, 16, 150 + i * 26, MUTED, 1, 12);
   }
   fillRect(8, 246, 224, 30, BG);
-  if (!any) {
+  if (!any && !(tab==2 && m.messages.active)) {
     label("NO OBSERVATIONS YET", 44, 178, MUTED, 1, 30);
     label(tab == 2 && !m.lora_ready ? "Check LoRa profile / region" :
           "Start a session to populate this view", 14, 194, MUTED, 1, 36);
+  }
+  if(tab==2) {
+    fillRect(8,212,224,31,BG);
+    const auto* latest=ui::messages::latestChannel(m);
+    if(latest) {
+      char preview[50];snprintf(preview,sizeof(preview),"%.12s: %.24s",latest->outgoing?"You":latest->name,latest->text);
+      label(preview,9,213,WHITE,1,36);
+    } else if(m.messages.active)label("Chat listening / waiting for text",9,213,CYAN,1,36);
+    else if(m.last_channel_text[0])label(m.last_channel_text,9,213,WHITE,1,36);
+    button(8,225,224,24,"OPEN MESSAGES",GREEN);
   }
   char detail[56];
   if (tab == 2) snprintf(detail, sizeof(detail), "RX %.39s", m.profile[0] ? m.profile : "not configured");
   else snprintf(detail, sizeof(detail), "DROP %lu  ERR %lu  GPS %s",
                 static_cast<unsigned long>(m.drops), static_cast<unsigned long>(m.errors),
                 m.nmea_chars ? "DATA" : "WAIT");
-  label(detail, 9, 248, (m.drops || m.errors) ? AMBER : MUTED, 1, 37);
+  label(detail, 9, tab==2?251:248, (m.drops || m.errors) ? AMBER : MUTED, 1, 37);
   if (tab == 2 && (m.drops || m.errors)) {
     snprintf(detail, sizeof(detail), "DROP %lu  ERR %lu", static_cast<unsigned long>(m.drops),
              static_cast<unsigned long>(m.errors));
@@ -517,17 +527,18 @@ void powerPopup(const ui::Model& m) {
 
 unsigned messageRowStart() {
   using ui::messages::Screen;
-  return messageState.screen==Screen::Contact?144:messageState.screen==Screen::Trust?186:
+  return messageState.screen==Screen::Detail?200:messageState.screen==Screen::Contact?144:messageState.screen==Screen::Trust?186:
          messageState.screen==Screen::TxConfirm?180:92;
 }
 unsigned messageVisible() {
   using ui::messages::Screen;
+  if(ui::messages::feed(messageState.screen))return 3;
   return messageState.screen==Screen::Contact?3:messageState.screen==Screen::Trust||messageState.screen==Screen::TxConfirm?2:4;
 }
 void messageScreen(const ui::Model& m) {
   using ui::messages::Screen;
-  auto& s=messageState;heading(ui::messages::title(s));
-  ui::messages::refreshRecord(s,m);
+  auto& s=messageState;ui::messages::refreshRecord(s,m);
+  heading(ui::messages::title(s));
   fillRect(0,47,LAYOUT_WIDTH,227,BG);
   char text[80];
   if(s.screen==Screen::Contact||s.screen==Screen::Trust) {
@@ -555,7 +566,13 @@ void messageScreen(const ui::Model& m) {
     label("Only the selected mesh uses the radio.",9,97,WHITE,1,37);
     label(m.messages.channel,9,123,CYAN,1,37);label(m.profile,9,139,MUTED,1,37);
   } else {
-    if(s.screen==Screen::Mode) {
+    if(ui::messages::feed(s.screen)) {
+      snprintf(text,sizeof(text),"%s  /  %.19s",ui::messages::protocolName(m.messages.protocol),
+               s.screen==Screen::Thread?s.record.name:m.messages.channel);
+      label(text,9,50,GREEN,1,37);
+      label(m.profile,9,64,CYAN,1,37);
+      label(m.messages.tx_enabled?"Send and receive":"Listening / TX off",9,79,MUTED,1,37);
+    } else if(s.screen==Screen::Mode) {
       label("One radio / choose one protocol",9,52,CYAN,1,37);
       label(m.running?"Stop + save capture before messaging":"Receive first; enable TX when ready",9,69,m.running?AMBER:MUTED,1,37);
     } else {
@@ -567,33 +584,62 @@ void messageScreen(const ui::Model& m) {
   const unsigned count=ui::messages::count(s,m),visible=messageVisible();
   const unsigned pages=std::max(1U,(count+visible-1)/visible);messagePage=std::min(messagePage,pages-1);
   for(unsigned i=0;i<visible && messagePage*visible+i<count;++i) {
-    ui::messages::row(s,messagePage*visible+i,m,text,sizeof(text));
-    button(8,int(messageRowStart()+i*34),224,30,text,GREEN);
+    const unsigned index=messagePage*visible+i;
+    const int top=int(messageRowStart()+i*34);
+    if(ui::messages::feed(s.screen)) {
+      unsigned rows[tunnel::messaging::HistoryCount];ui::messages::feedRows(s.screen,s.record,m,rows);
+      const auto& r=m.messages.history[rows[index]];
+      fillRoundRect(8,top,224,30,4,PANEL);
+      snprintf(text,sizeof(text),"%.15s  %.19s",s.screen==Screen::Directs?r.name:r.outgoing?"You":r.name,
+               tunnel::messaging::deliveryName(r.delivery));
+      label(text,13,top+3,r.outgoing?CYAN:GREEN,1,35);
+      label(r.text,13,top+16,WHITE,1,35);
+    } else {
+      ui::messages::row(s,index,m,text,sizeof(text));
+      button(8,top,224,30,text,GREEN);
+    }
   }
-  if(!count && s.screen!=Screen::Detail && s.screen!=Screen::Identity)label(s.screen==Screen::Contacts?"No contacts / wait for announcements":"No messages yet",9,102,MUTED,1,37);
+  if(!count && s.screen!=Screen::Identity) {
+    const char* empty=s.screen==Screen::Mode?"Saving capture...":s.screen==Screen::Directs?"No DMs yet. New DM opens contacts.":
+        s.screen==Screen::Contacts?"No contacts / wait for announcements":"Listening for messages...";
+    label(empty,9,102,MUTED,1,37);
+  }
+  if(ui::messages::feed(s.screen)) {
+    button(8,200,70,32,s.screen==Screen::Thread?"REPLY":s.screen==Screen::Directs?"NEW DM":"WRITE",GREEN,true);
+    snprintf(text,sizeof(text),"DMs (%u)",ui::messages::dmCount(m));
+    button(85,200,70,32,s.screen==Screen::Chat?text:"CHANNEL",CYAN);
+    button(162,200,70,32,"OPTIONS",CYAN);
+  }
   if(pages>1) {
     button(8,240,55,25,"< PREV",CYAN);button(177,240,55,25,"NEXT >",CYAN);
     snprintf(text,sizeof(text),"%u / %u",messagePage+1,pages);label(text,99,247,MUTED,1,12);
   } else if(s.screen==Screen::Settings)label("Blank key restores the public default.",9,240,AMBER,1,37);
   const char* notice=s.error[0]?s.error:m.notice[0]?m.notice:m.messages.status;
   label(notice,9,267,AMBER,1,37);
-  button(8,280,224,32,s.screen==Screen::Menu||s.screen==Screen::Mode?"STOP MESSAGES / HOME":"< BACK",CYAN);
+  button(8,280,224,32,s.screen==Screen::Chat?"HOME / KEEP CHAT OPEN":s.screen==Screen::Mode?"HOME":"< BACK",CYAN);
 }
 void messageBack() {
   if(ui::messages::back(messageState,onAction)==ui::messages::Result::Exit)setPage(Page::Home);
   messagePage=0;focusIndex=-1;dirty=true;
 }
+void applyMessageChoice(ui::messages::Result result) {
+  messagePage=0;focusIndex=-1;
+  if(result==ui::messages::Result::Exit)setPage(Page::Home);
+  if(result==ui::messages::Result::Edit){messageEditor=true;eraseInput();keyPage=0;setPage(Page::Keyboard);}
+}
 void messageTouch(uint16_t x,uint16_t y,const ui::Model& m) {
   if(inside(x,y,8,280,224,32)) {messageBack();return;}
+  if(ui::messages::feed(messageState.screen)) {
+    for(unsigned i=0;i<3;++i)if(inside(x,y,8+i*77,200,70,32)) {
+      applyMessageChoice(ui::messages::feedAction(messageState,i,m));return;
+    }
+  }
   const unsigned count=ui::messages::count(messageState,m),visible=messageVisible();
   const unsigned pages=std::max(1U,(count+visible-1)/visible);
   if(pages>1 && inside(x,y,8,240,55,25)) {messagePage=(messagePage+pages-1)%pages;focusIndex=-1;return;}
   if(pages>1 && inside(x,y,177,240,55,25)) {messagePage=(messagePage+1)%pages;focusIndex=-1;return;}
   for(unsigned i=0;i<visible && messagePage*visible+i<count;++i)if(inside(x,y,8,int(messageRowStart()+i*34),224,30)) {
-    const auto result=ui::messages::choose(messageState,messagePage*visible+i,m,onAction);
-    messagePage=0;focusIndex=-1;
-    if(result==ui::messages::Result::Exit)setPage(Page::Home);
-    else if(result==ui::messages::Result::Edit) {messageEditor=true;eraseInput();keyPage=0;setPage(Page::Keyboard);}
+    applyMessageChoice(ui::messages::choose(messageState,messagePage*visible+i,m,onAction));
     break;
   }
 }
@@ -670,6 +716,9 @@ void touchAction(uint16_t x, uint16_t y, const ui::Model& m) {
     messageTouch(x,y,m);
   } else if (page == Page::Wardriver || page == Page::Recon) {
     if (page == Page::Wardriver) {
+      if(tab==2 && inside(x,y,8,225,224,24)) {
+        ui::messages::open(messageState,m);messagePage=0;setPage(Page::Messages);return;
+      }
       for (int i = 0; i < 3; ++i) if (inside(x, y, 8 + i * 76, 78, 72, 26)) tab = i;
     } else {
       if (inside(x, y, 8, 78, 168, 26)) {
@@ -698,7 +747,7 @@ void touchAction(uint16_t x, uint16_t y, const ui::Model& m) {
     }
     if (inside(x, y, 8, 280, 48, 32)) setPage(Page::Home);
     else if (inside(x, y, 64, 280, 108, 32) && modeMatches(m) && onAction)
-      onAction(ui::Action::ToggleSession, 0, "");
+      onAction(m.messages.active?ui::Action::StopMessages:ui::Action::ToggleSession, 0, "");
     else if (inside(x, y, 180, 280, 52, 32)) { settingsParent = page; setPage(Page::Settings); }
   } else if (page == Page::ReconDetail) {
     if (inside(x, y, 8, 280, 224, 32)) setPage(Page::Recon);
@@ -805,11 +854,13 @@ size_t focusTargets(const ui::Model& m, Rect targets[MAX_TARGETS]) {
   } else if(page==Page::Messages) {
     const unsigned items=ui::messages::count(messageState,m),visible=messageVisible();
     for(unsigned i=0;i<visible && messagePage*visible+i<items;++i)add(8,int(messageRowStart()+i*34),224,30);
+    if(ui::messages::feed(messageState.screen))for(unsigned i=0;i<3;++i)add(8+i*77,200,70,32);
     if(items>visible) {add(8,240,55,25);add(177,240,55,25);}
     add(8,280,224,32);
   } else if (page == Page::Wardriver || page == Page::Recon) {
     if (page == Page::Wardriver) {
       for (int i = 0; i < 3; ++i) add(8 + i * 76, 78, 72, 26);
+      if(tab==2)add(8,225,224,24);
     } else {
       add(8, 78, 168, 26); add(184, 78, 48, 26);
       uint8_t indices[8];

@@ -16,7 +16,13 @@ Insert a FAT32 microSD card. Choose your region on the first-run screen, or use 
 
 - **Wardriver** records sessions to the card. **Stop + Save** closes the current file. GPS coordinates appear when the receiver has a fresh fix. For a first fix, give the antenna a clear view of the sky.
 - **Recon** shows passive Wi-Fi and BLE observations and can sound detection alerts on the built-in speaker.
-- **Messages** lets you choose Meshtastic or MeshCore and use channel or private conversations. Configure the appropriate radio profile and channel, stop capture, and start the desired protocol. Transmission requires confirmation for each messaging session. Both ends need compatible radio settings and keys. [Messaging setup and receipt meanings](MESSAGING.md)
+- **Messages** lets you choose Meshtastic or MeshCore and use channel or private conversations. Open Messages from Home or the Wardriver LoRa tab. Select LongFast public, LongTurbo public, or a saved Meshtastic or MeshCore channel. Tap Write for a channel message or DMs for a private conversation. Transmission requires confirmation for each messaging session. Both ends need compatible radio settings and keys. [Messaging setup and receipt meanings](MESSAGING.md)
 - **Power off** flushes storage and enters deep sleep. A short press of **U/B** wakes the device. Launcher boot selection can affect which application opens after reset.
 
 For serial diagnostics, open the USB port at 115200 baud and send `tunnel status` or `tunnel gps`. The GPS byte and valid sentence counts distinguish an active receiver from a satellite fix.
+
+## Hardware validation
+
+The 0.6.1 application booted from a separate Bmorcelli Launcher slot on a 16 MB Wio Tracker L2 Pro alongside SquachWatch. The touchscreen displayed the 320 × 240 landscape interface and accepted the region selection. The SX1262 initialized with the US LongFast profile at 906.875 MHz. The L76K supplied checksum-valid NMEA sentences over its 9600-baud UART.
+
+A short Wardriver session observed Wi-Fi and BLE traffic, completed Stop + Save on microSD and returned to idle with zero reported drops or errors. The installer’s board picker, Wio manifest, Launcher download and guide were exercised in desktop Chrome using the staged release.

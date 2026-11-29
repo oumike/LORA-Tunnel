@@ -21,7 +21,7 @@ static unsigned checks=0,failures=0;static const char* scenario="initial";
 #define REQUIRE(x) do{const bool required_result=bool(x);CHECK(required_result);if(!required_result){chat::end();return;}}while(0)
 RNGClass::RNGClass(){}RNGClass::~RNGClass(){}void RNGClass::rand(std::uint8_t*,std::size_t){std::abort();}RNGClass RNG;
 // The workspace contains function pointers. Both supported host ABIs have a fixed budget.
-constexpr std::size_t expectedWorkspaceBytes=sizeof(void*)==4 ? 3424U : 3464U;
+constexpr std::size_t expectedWorkspaceBytes=sizeof(void*)==4 ? 3616U : 3656U;
 static std::map<std::string,std::vector<std::uint8_t>> blobs;
 static std::string failSave,invalidLoad;
 static bool failAllocation=false;

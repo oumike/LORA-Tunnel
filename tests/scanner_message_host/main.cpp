@@ -136,6 +136,7 @@ std::uint32_t chatDeadline=0,chatRetryAt=0,chatRequestedAt=0,chatNextTxAt=0,chat
 bool chatBudgetArmed=false;
 void onRadio(){radioIRQ=true;}
 bool scannersConfigureLoRa();
+bool scannersMessagesBegin(mesh::Protocol,const char* publicPreset="");
 // SCANNER_IMPLEMENTATION
 }
 }
@@ -160,6 +161,15 @@ void begin(tunnel::mesh::Protocol p=tunnel::mesh::Protocol::Meshtastic){using na
 void queue(){using namespace tunnel;messaging::queued=true;serviceMessages();expect(chatPhase==ChatPhase::Cad&&messaging::inflight&&chatFrame,"queued frame waits in nonblocking CAD");}
 void txStart(){using namespace tunnel;queue();radio.flags=RADIOLIB_SX126X_IRQ_CAD_DONE;serviceMessages();expect(chatPhase==ChatPhase::Transmit&&radio.transmits==1,"clear CAD starts nonblocking TX");}
 int main(){using namespace tunnel;
+  for(const auto* preset:{"LONG_FAST","LONG_TURBO"}) {
+    reset();std::strcpy(config.messages.meshtastic_channel,"Custom");config.meshtastic_slot=3;
+    expect(scannersMessagesBegin(mesh::Protocol::Meshtastic,preset),"public chat tunes despite custom saved channel and slot");
+    const bool turbo=!std::strcmp(preset,"LONG_TURBO");
+    expect(radioStatus.active.frequency_mhz==(turbo?908.75f:906.875f) &&
+           radioStatus.active.bandwidth_khz==(turbo?500:250) && radioStatus.active.cr==(turbo?8:5) &&
+           radioStatus.active.sf==11 && radioStatus.active.sync_word==0x2b,"public preset selects complete US modem and default slot");
+    expect(scannersMessagesEnd() && !std::strcmp(config.messages.meshtastic_channel,"Custom") && config.meshtastic_slot==3,"session shortcut preserves saved configuration");
+  }
   reset();begin();expect(radio.frequency==906.875f&&radio.sync==0x2b,"Meshtastic messaging uses configured frequency/sync");
   expect((radio.irqEnable&4)&&radio.irqDio==2,"RX enables preamble status while DIO remains completion-only");
   expect(!scannersMessagesBegin(mesh::Protocol::MeshCore),"second owner cannot enter Messages");

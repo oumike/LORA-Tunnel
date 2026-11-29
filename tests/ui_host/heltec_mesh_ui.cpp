@@ -52,15 +52,15 @@ void touchGestureChecks() {
   m.messages.tx_enabled=true;
   const bool previousBuffered=buffered;buffered=false;splashShown=onboardingShown=true;bootAt=0;
   wasPressed=false;touchReleasePending=false;focusVisible=false;hostMillis=10000;sent.clear();
-  setPage(Page::Messages);messageState={};messageState.screen=Screen::Contacts;messagePage=0;
+  setPage(Page::Messages);messageState={};messageState.screen=Screen::Menu;messagePage=0;
   touchTick(false,0,0,1,m);
   touchTick(true,100,296,1,m);
-  expect(messageState.screen==Screen::Menu&&sent.empty(),"one Back touch leaves Contacts without stopping messaging");
+  expect(messageState.screen==Screen::Chat&&sent.empty(),"one Back touch leaves options without stopping messaging");
   touchTick(true,100,296,10,m);
   expect(page==Page::Messages&&sent.empty(),"held Back does not repeat");
   touchTick(false,100,296,10,m); // A brief valid no-touch report also needs filtering.
   touchTick(true,100,296,10,m);
-  expect(page==Page::Messages&&messageState.screen==Screen::Menu&&sent.empty(),"brief missing touch report cannot turn Back into Stop Messages");
+  expect(page==Page::Messages&&messageState.screen==Screen::Chat&&sent.empty(),"brief missing touch report cannot turn Back into Stop Messages");
   touchTick(hw::TouchState::Unavailable,100,296,500,m);
   touchTick(hw::TouchState::Unavailable,100,296,500,m);touchTick(true,100,296,1,m);
   expect(page==Page::Messages&&sent.empty(),"sustained touch read failure and recovery cannot repeat held Back");
@@ -72,7 +72,7 @@ void touchGestureChecks() {
   expect(page==Page::Messages&&sent.empty(),"unavailable reports interrupt rather than complete a pending release");
   touchTick(false,100,296,1,m);touchTick(false,100,296,70,m);
   touchTick(true,100,296,1,m);
-  expect(page==Page::Home&&sent.size()==1&&sent.back().action==ui::Action::StopMessages,"a separate released Back press still stops messaging exactly once");
+  expect(page==Page::Home&&sent.empty(),"a separate released Back press returns Home with chat listening");
   touchTick(false,100,296,1,m);touchTick(false,100,296,70,m);
   setPage(Page::Messages);messageState={};messageState.screen=Screen::Menu;messagePage=1;
   m.messages.tx_enabled=false;const auto before=sent.size();
@@ -90,13 +90,13 @@ void touchGestureChecks() {
   expect(sent.size()==before+1,"holding confirmed TX touch emits no duplicate action");
   touchTick(false,100,225,1,m);touchTick(false,100,225,70,m);
   // The release filter must use unsigned time, just like the rest of the UI.
-  hostMillis=UINT32_MAX-30;bootAt=hostMillis-2000;messageState.screen=Screen::Contacts;
+  hostMillis=UINT32_MAX-30;bootAt=hostMillis-2000;messageState.screen=Screen::Menu;
   touchTick(true,100,296,1,m);const auto beforeWrap=sent.size();
   touchTick(false,100,296,1,m);touchTick(true,100,296,40,m);
   expect(page==Page::Messages&&sent.size()==beforeWrap,"touch dropout spanning millis wrap does not repeat Back");
   touchTick(false,100,296,1,m);touchTick(false,100,296,70,m);
   touchTick(true,100,296,1,m);
-  expect(page==Page::Home&&sent.size()==beforeWrap+1,"released Back remains usable across millis wrap");
+  expect(page==Page::Home&&sent.size()==beforeWrap,"released Back remains usable across millis wrap");
   touchTick(false,100,296,1,m);touchTick(false,100,296,70,m);
   // Exercise the real focus target ordering, not only touch coordinates.
   hostMillis=10000;bootAt=0;m.buttons_enabled=true;
@@ -121,7 +121,7 @@ void messagingChecks(const char* output,ui::Model& m) {
   std::strcpy(m.messages.identity,"00112233445566778899AABBCCDDEEFF00112233445566778899AABBCCDDEEFF");m.messages.identity_ready=true;
   setPage(Page::Home);tap(100,260,m);expect(page==Page::Messages&&messageState.screen==Screen::Mode,"Home touch opens Messages separately from capture");capture(output,"messages-protocol",m);
   const auto before=sent.size();tap(100,105,m);expect(sent.size()==before+1&&sent.back().action==ui::Action::StartMessages&&sent.back().value==1,"protocol touch starts Meshtastic without capture action");
-  m.messages.active=true;capture(output,"messages-menu",m);expect(!ui::allowsBackgroundUpload()&&!ui::allowsUploadJobPolling(),"Messages suppresses upload work");
+  m.messages.active=true;capture(output,"channel-chat",m);tap(196,216,m);capture(output,"messages-menu",m);expect(!ui::allowsBackgroundUpload()&&!ui::allowsUploadJobPolling(),"Messages suppresses upload work");
   tap(200,252,m);expect(messagePage==1,"message menu next page reachable by touch");capture(output,"messages-menu-more",m);
   const auto noTx=sent.size();tap(100,105,m);expect(messageState.screen==Screen::TxConfirm&&sent.size()==noTx,"enable TX requires confirmation");capture(output,"messages-enable-tx",m);
   tap(100,192,m);expect(sent.size()==noTx&&!m.messages.tx_enabled,"TX confirmation cancel sends no action");
@@ -150,7 +150,7 @@ void messagingChecks(const char* output,ui::Model& m) {
   messageState.screen=Screen::Settings;messagePage=0;setPage(Page::Messages);capture(output,"messages-settings",m);tap(100,173,m);expect(messageEditor&&!inputSize,"key editor blank on entry");capture(output,"messages-key-blank",m);append('Q');const auto invalid=sent.size();tap(175,296,m);expect(page==Page::Keyboard&&sent.size()==invalid,"invalid hex cannot save");
   tap(200,260,m);for(unsigned i=0;i<32;++i)append('A');capture(output,"messages-key-masked",m);expect(!screenHas("AAAA"),"saved channel secret never shown in pixels");tap(175,296,m);expect(sent.back().action==ui::Action::SaveMessagingSetting&&sent.back().value==2&&sent.back().text.size()==32,"key saves through separate messaging action");
   tap(200,252,m);capture(output,"messages-settings-more",m);tap(100,105,m);append('8');const auto badHop=sent.size();tap(175,296,m);expect(sent.size()==badHop&&messageState.error[0],"hop limit outside0..7 rejected");tap(200,260,m);append('3');tap(175,296,m);expect(sent.back().value==4&&sent.back().text=="3","valid hop saved");
-  for(Screen screen:{Screen::Mode,Screen::Menu,Screen::Inbox,Screen::Detail,Screen::Contacts,Screen::Contact,Screen::Trust,Screen::Settings,Screen::TxConfirm,Screen::Identity}) {
+  for(Screen screen:{Screen::Mode,Screen::Chat,Screen::Directs,Screen::Thread,Screen::Menu,Screen::Inbox,Screen::Detail,Screen::Contacts,Screen::Contact,Screen::Trust,Screen::Settings,Screen::TxConfirm,Screen::Identity}) {
     messageState.screen=screen;setPage(Page::Messages);const unsigned count=ui::messages::count(messageState,m),visible=messageVisible();
     for(unsigned p=0;p<std::max(1U,(count+visible-1)/visible);++p) {
       messagePage=p;Rect targets[MAX_TARGETS];const auto n=focusTargets(m,targets);
@@ -158,10 +158,10 @@ void messagingChecks(const char* output,ui::Model& m) {
     }
   }
   messageState.screen=Screen::Identity;messagePage=0;setPage(Page::Messages);capture(output,"messages-identity",m);
-  messageState.screen=Screen::Menu;messagePage=0;setPage(Page::Messages);press(hw::Back,m);expect(page==Page::Home&&sent.back().action==ui::Action::StopMessages,"hardware Back exits Messages by stopping its radio");
+  messageState.screen=Screen::Chat;messagePage=0;setPage(Page::Messages);const auto beforeHide=sent.size();press(hw::Back,m);expect(page==Page::Home&&sent.size()==beforeHide,"hardware Back returns Home with chat receiving");
   m.messages.active=false;tap(100,260,m);tap(100,139,m);expect(sent.back().action==ui::Action::StartMessages&&sent.back().value==2,"MeshCore selectable by touch");m.messages.protocol=Protocol::MeshCore;m.messages.active=true;std::strcpy(m.messages.channel,"Public");capture(output,"messages-meshcore",m);
-  messageState.screen=Screen::Menu;m.messages.tx_enabled=false;tap(100,139,m);append('Q');const auto off=sent.size();tap(175,296,m);expect(sent.size()==off&&page==Page::Keyboard&&messageState.error[0],"TX-off keyboard cannot queue transmission");tap(50,296,m);
-  messageState.screen=Screen::Menu;press(hw::Back,m);m.messages={};m.running=true;tap(100,260,m);tap(100,105,m);expect(messageState.screen==Screen::Mode&&sent.back().action==ui::Action::StartMessages,"active capture leaves chooser visible and asks root to report stop/save first");press(hw::Back,m);m.running=false;messageEditor=false;
+  messageState.screen=Screen::Menu;m.messages.tx_enabled=false;const auto off=sent.size();tap(100,139,m);expect(sent.size()==off&&messageState.screen==Screen::TxConfirm,"Write offers TX confirmation before typing");tap(100,225,m);expect(page==Page::Keyboard&&sent.back().action==ui::Action::ToggleMessageTx,"confirm opens composer without sending");append('Q');tap(175,296,m);expect(sent.size()==off+1&&page==Page::Keyboard&&messageState.error[0],"failed TX enable cannot emit a send");tap(50,296,m);
+  messageState.screen=Screen::Chat;press(hw::Back,m);m.messages={};m.running=true;tap(100,260,m);tap(100,105,m);expect(messageState.screen==Screen::Mode&&sent.back().action==ui::Action::StopCapture,"active capture offers explicit stop/save before starting chat");press(hw::Back,m);m.running=false;messageEditor=false;
 }
 }
 int main(int argc,char** argv) {
