@@ -83,6 +83,9 @@ void logo(int x,int y,unsigned width,unsigned height,const uint16_t* data) {
     }
   }
 }
+void batteryIndicator(int percent) {
+  ui::drawBatteryIndicator(gfx(),WIDTH-4,5,percent,BG,MUTED,CYAN,AMBER);
+}
 void header(const char* title) {
   gfx().fillScreen(BG);
   label("LORA TUNNEL",4,6,GREEN,11);
@@ -547,7 +550,7 @@ bool allowsBackgroundUpload() {return !scratchMemory && page!=Page::Messages && 
 bool allowsUploadJobPolling() {return !scratchMemory && page!=Page::Messages && page!=Page::Edit && page!=Page::Credentials && page!=Page::Power && page!=Page::MeshSettings && page!=Page::MeshChoice;}
 void tick(const Model& model) {
   if(scratchMemory)return;
-  if(!splashShown) {splash();drawBatteryIndicator(gfx(),WIDTH-4,5,estimatedBatteryPercent(model.battery),BG,MUTED,CYAN,AMBER);present();splashShown=true;splashAt=millis();return;}
+  if(!splashShown) {splash();batteryIndicator(estimatedBatteryPercent(model.battery));present();splashShown=true;splashAt=millis();return;}
   const uint32_t now=millis();if(now-splashAt<1000)return;
   if(!onboarded) {onboarded=true;if(!model.region_selection_made)openRegions(model,true);}
   static int paintedBattery=-2;
@@ -556,7 +559,7 @@ void tick(const Model& model) {
   if(!dirty && now-paintedAt<500)return;
   if(!dirty && (page==Page::Edit || page==Page::Detail))return;
   render(model);
-  drawBatteryIndicator(gfx(),WIDTH-4,5,battery,BG,MUTED,CYAN,AMBER);
+  batteryIndicator(battery);
   present();dirty=false;paintedAt=now;
 }
 }
