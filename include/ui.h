@@ -7,7 +7,8 @@
 namespace ui {
 struct Model {
   tunnel::messaging::View messages{};
-  bool messages_transitioning=false;
+  bool messages_transitioning=false, saving=false;
+  char last_channel_text[64]{};
   bool running = false, recon = false, sd = false, gps = false, lora_ready = false;
   uint32_t wifi = 0, ble = 0, lora = 0, drops = 0, errors = 0, nmea_chars = 0;
   bool buttons_enabled = true, recon_alerts = true;
@@ -35,7 +36,7 @@ struct Model {
 enum class Action { ToggleSession, ToggleMode, SaveCredential, RetryStorage, ToggleAlerts, SaveRegion, Shutdown, ToggleAutoUpload, UploadNow, CancelUpload, SaveLoRaMode,
   SaveMeshtasticPreset, SaveMeshtasticSlot, SaveMeshCoreProfile, SaveLoRaDwell, SavePublicDecode,
   StartMessages, StopMessages, ToggleMessageTx, SendMessage, AnnounceIdentity,
-  TrustContact, ForgetContact, SaveMessagingSetting };
+  TrustContact, ForgetContact, SaveMessagingSetting, StopCapture, PreviewTone };
 // Messaging fields: StartMessages=1 Meshtastic/2 MeshCore; ToggleMessageTx=0/1;
 // SendMessage=-1 channel or 0..7 contact, at most 120 text bytes. Trust/Forget
 // include the displayed 64-hex public key so the handler can reject a stale slot.

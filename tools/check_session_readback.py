@@ -21,9 +21,9 @@ SCHEMA_PATH = ROOT / "schemas" / "observation-v1.schema.json"
 # These are the production board::TARGET_ID -> board::NAME pairs. Markers
 # currently record NAME, not TARGET_ID. A host test detects identity drift.
 TARGET_BOARDS = {
+    "wio-tracker-l2-pro": "Seeed Studio Wio Tracker L2 Pro",
     "cardputer-adv-lora1262": "Cardputer ADV + LoRa-1262 U214",
     "heltec-v4-r8-tft": "Heltec V4-R8 Expansion V2",
-    "wio-tracker-l2": "Seeed Wio Tracker L2",
 }
 RADIO_TYPES = ("wifi", "ble", "lora")
 COUNTER_NAMES = ("ingress_drops", "log_drops", "storage_errors", "radio_errors", "ui_skips")

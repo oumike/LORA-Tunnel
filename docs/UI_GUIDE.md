@@ -14,7 +14,7 @@ Settings → LoRa cycles between Meshtastic, MeshCore and Both / slow scan while
 
 The green radio-logo splash leads to **Home**, with **Wardriver**, **Recon** and
 **Settings**. Wardriver is the primary capture mode. Selecting a mode opens its
-controls; it does not automatically start a recording. The supplied official VTS mark appears in the upper-right header alongside the project branding; the green LORA radio remains the splash/project logo.
+controls; it does not automatically start a recording. The top-right header shows battery charge. ESP32 devices display a voltage-based estimate and CardputerZero displays the Linux battery gauge. A missing reading appears as two dashes.
 
 A fresh installation first opens the region picker with **UNSET / LoRa off**. Select a compatible region or choose **Skip LoRa** to reach Home with Wi-Fi/BLE available. A successfully saved Skip is remembered across reboot, without choosing US or enabling the SX1262. An explicit blank UNSET example starts setup again.
 
