@@ -215,7 +215,14 @@ int main(int argc,char** argv) {
     tap(100,223,model);expect(sent.back().action==ui::Action::PreviewTone && sent.back().value==int(i),"touch plays each selected cue");
     tap(170,169,model);
   }
-  expect(previewIndex==0,"gallery wraps to siren");press(hw::Back,model);sent.clear();
+  expect(previewIndex==0,"gallery wraps to siren");
+  if(hw::alertVolumeAdjustable()) {
+    expect(screenHas("VOLUME: 75%"),"codec boards show alert volume");
+    const auto beforeVolume=sent.size();
+    for(uint8_t level:{100,25,50,75}) {tap(100,262,model);expect(hw::alertVolume()==level&&screenHas("VOLUME: ")&&hw::hostToneHz,"volume cycles with a preview tone");}
+    expect(sent.size()==beforeVolume,"volume changes emit no app action");
+  } else expect(!screenHas("VOLUME:"),"boards without a codec hide alert volume");
+  press(hw::Back,model);sent.clear();
   setPage(Page::Settings);tap(100,218,model);
   expect(page==Page::MeshSettings && sent.empty(),"Settings touch opens mesh configuration without a mode change");capture(output,"mesh-settings",model);
   tap(100,77,model);expect(page==Page::MeshChoice && meshField==ui::mesh_settings::Protocol,"protocol chooser reachable by touch");

@@ -426,6 +426,11 @@ void reconDetail() {
 }
 
 unsigned previewIndex=0;
+constexpr uint8_t VOLUME_LEVELS[]={25,50,75,100};
+uint8_t nextVolume(uint8_t current) {
+  for(const auto level:VOLUME_LEVELS) if(level>current) return level;
+  return VOLUME_LEVELS[0];
+}
 void alertSounds() {
   heading("ALERT SOUNDS");
   char count[24];
@@ -435,6 +440,11 @@ void alertSounds() {
   button(8,150,108,36,"< PREVIOUS",CYAN);
   button(124,150,108,36,"NEXT >",CYAN);
   button(8,204,224,40,"PLAY SOUND",GREEN);
+  if(hw::alertVolumeAdjustable()) {
+    char volume[24];
+    snprintf(volume,sizeof(volume),"VOLUME: %u%%",unsigned(hw::alertVolume()));
+    button(8,248,224,28,volume,AMBER);
+  }
   button(8,280,224,32,"< SETTINGS",CYAN);
 }
 void settings(const ui::Model& m) {
@@ -809,6 +819,10 @@ void touchAction(uint16_t x, uint16_t y, const ui::Model& m) {
     if(inside(x,y,8,150,108,36))previewIndex=(previewIndex+count-1)%count;
     else if(inside(x,y,124,150,108,36))previewIndex=(previewIndex+1)%count;
     else if(inside(x,y,8,204,224,40) && onAction)onAction(ui::Action::PreviewTone,int(previewIndex),"");
+    else if(hw::alertVolumeAdjustable() && inside(x,y,8,248,224,28)) {
+      hw::setAlertVolume(nextVolume(hw::alertVolume()));
+      hw::alertTone(1568,90); // Short preview at the new level.
+    }
     else if(inside(x,y,8,280,224,32))setPage(Page::Settings);
   } else if(page==Page::MeshSettings) {
     for(unsigned i=0;i<ui::mesh_settings::FieldCount;++i)if(inside(x,y,8,65+int(i)*30,224,27)) {
@@ -938,7 +952,9 @@ size_t focusTargets(const ui::Model& m, Rect targets[MAX_TARGETS]) {
     add(8,202,224,32); add(8,238,224,27);
     add(8,280,108,32); add(124,280,108,32);
   } else if(page==Page::AlertSounds) {
-    add(8,150,108,36);add(124,150,108,36);add(8,204,224,40);add(8,280,224,32);
+    add(8,150,108,36);add(124,150,108,36);add(8,204,224,40);
+    if(hw::alertVolumeAdjustable())add(8,248,224,28);
+    add(8,280,224,32);
   } else if(page==Page::MeshSettings) {
     for(unsigned i=0;i<ui::mesh_settings::FieldCount;++i)add(8,65+int(i)*30,224,27);
     add(8,280,224,32);
