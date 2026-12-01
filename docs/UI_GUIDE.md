@@ -61,6 +61,7 @@ Recon result list.
   Custom, with the current choice highlighted. Tap a category to apply it; tap
   elsewhere or press Back to close without changing it. With physical buttons,
   focus starts on the current category.
+- On the Wio Tracker L2 Pro, **VOLUME** beneath **MUTE** opens the alert volume slider. Tap the track or use **-** / **+**, then **DONE**.
 - The result area holds the latest **eight eligible matched summaries**, shown
   two per page. **< / >** move through this bounded recent window. A filter only
   searches that window; it is not a search of the full SD session.

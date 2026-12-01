@@ -53,7 +53,7 @@ bool dirty = true, wasPressed = false, splashShown = false;
 bool touchReleasePending = false;
 uint32_t touchReleasedAt = 0;
 constexpr uint32_t TOUCH_RELEASE_MS = 60;
-bool powerDialog=false, onboardingShown=false, regionOnboarding=false;
+bool powerDialog=false, volumeDialog=false, onboardingShown=false, regionOnboarding=false;
 int regionPage=0, regionSelected=-1;
 constexpr unsigned REGIONS_PER_PAGE=4;
 uint32_t bootAt = 0, paintedAt = 0;
@@ -198,7 +198,7 @@ void statusLines(const ui::Model& m) {
 }
 
 void setPage(Page next) {
-  if (page != next) { page = next; focusIndex = -1; fullClearNeeded = true; reconFilterOpen = false; }
+  if (page != next) { page = next; focusIndex = -1; fullClearNeeded = true; reconFilterOpen = false; volumeDialog = false; }
   dirty = true;
 }
 
@@ -361,9 +361,10 @@ void recon(const ui::Model& m) {
   button(184, 78, 48, 26, m.recon_alerts ? "MUTE" : "SOUND", m.recon_alerts ? GREEN : MUTED);
   if (reconFilterOpen) { reconFilterDropdown(); return; }
   fillRect(8, 110, 224, 22, BG);
+  if (hw::alertVolumeAdjustable()) button(184, 108, 48, 24, "VOLUME", AMBER);
   snprintf(text, sizeof(text), "MATCHES %lu / BUZZER %s", static_cast<unsigned long>(m.recon_total),
            m.recon_alerts ? "ON" : "OFF");
-  label(text, 9, 112, CYAN, 1, 35);
+  label(text, 9, 112, CYAN, 1, 28);
   label(m.running && m.recon ? "RECON RUNNING" : "RECON READY", 9, 123, m.running && m.recon ? GREEN : MUTED, 1, 25);
   uint8_t indices[8];
   const unsigned count = filteredMatches(m, indices);
@@ -426,10 +427,35 @@ void reconDetail() {
 }
 
 unsigned previewIndex=0;
-constexpr uint8_t VOLUME_LEVELS[]={25,50,75,100};
-uint8_t nextVolume(uint8_t current) {
-  for(const auto level:VOLUME_LEVELS) if(level>current) return level;
-  return VOLUME_LEVELS[0];
+// Volume slider overlay: tap the track to set a level, or step with - / +.
+constexpr uint8_t VOLUME_MIN=10, VOLUME_MAX=100, VOLUME_STEP=10;
+constexpr int SLIDER_X=24, SLIDER_W=192, SLIDER_Y=160;
+constexpr Rect VOLUME_TRACK{16,144,208,32}, VOLUME_DOWN{16,196,60,32}, VOLUME_UP{164,196,60,32}, VOLUME_DONE{84,196,72,32};
+void openVolume() { volumeDialog=true; focusIndex=-1; dirty=true; }
+void closeVolume() { volumeDialog=false; fullClearNeeded=true; dirty=true; }
+void applyVolume(int percent) {
+  percent=std::max<int>(VOLUME_MIN,std::min<int>(VOLUME_MAX,percent));
+  hw::setAlertVolume(uint8_t(percent));
+  hw::alertTone(1568,90); // Short preview at the new level.
+  dirty=true;
+}
+void volumePopup() {
+  const uint8_t level=hw::alertVolume();
+  fillRoundRect(8,110,224,132,8,PANEL);
+  drawRoundRect(8,110,224,132,8,AMBER);
+  label("ALERT VOLUME",17,122,AMBER,1,20);
+  char text[8];
+  snprintf(text,sizeof(text),"%u%%",unsigned(level));
+  label(text,160,118,WHITE,2,5);
+  const int filled=(level-VOLUME_MIN)*SLIDER_W/(VOLUME_MAX-VOLUME_MIN);
+  fillRoundRect(SLIDER_X,SLIDER_Y-3,SLIDER_W,6,3,BG);
+  if(filled>0) fillRoundRect(SLIDER_X,SLIDER_Y-3,filled,6,3,GREEN);
+  fillRoundRect(SLIDER_X+filled-5,SLIDER_Y-10,10,20,3,WHITE);
+  label("10%",SLIDER_X,176,MUTED,1,4);
+  label("100%",SLIDER_X+SLIDER_W-24,176,MUTED,1,4);
+  button(VOLUME_DOWN.x,VOLUME_DOWN.y,VOLUME_DOWN.w,VOLUME_DOWN.h,"-",CYAN);
+  button(VOLUME_DONE.x,VOLUME_DONE.y,VOLUME_DONE.w,VOLUME_DONE.h,"DONE",GREEN);
+  button(VOLUME_UP.x,VOLUME_UP.y,VOLUME_UP.w,VOLUME_UP.h,"+",CYAN);
 }
 void alertSounds() {
   heading("ALERT SOUNDS");
@@ -747,6 +773,17 @@ void touchAction(uint16_t x, uint16_t y, const ui::Model& m) {
     }
     dirty=true; return;
   }
+  if(volumeDialog) {
+    const auto hit=[&](const Rect& r){return inside(x,y,r.x,r.y,r.w,r.h);};
+    if(hit(VOLUME_TRACK)) {
+      const int offset=std::max(0,std::min(SLIDER_W,int(x)-SLIDER_X));
+      applyVolume((VOLUME_MIN+offset*(VOLUME_MAX-VOLUME_MIN)/SLIDER_W+2)/5*5);
+    }
+    else if(hit(VOLUME_DOWN)) applyVolume(hw::alertVolume()-VOLUME_STEP);
+    else if(hit(VOLUME_UP)) applyVolume(hw::alertVolume()+VOLUME_STEP);
+    else if(hit(VOLUME_DONE)) closeVolume();
+    dirty=true; return;
+  }
   if (page == Page::Home) {
     const bool drive = inside(x, y, 8, 84, 224, 52);
     const bool reconChoice = inside(x, y, 8, 146, 224, 52);
@@ -781,6 +818,7 @@ void touchAction(uint16_t x, uint16_t y, const ui::Model& m) {
       }
       if (inside(x, y, 184, 78, 48, 26) && onAction)
         onAction(ui::Action::ToggleAlerts, m.recon_alerts ? 0 : 1, "");
+      if (hw::alertVolumeAdjustable() && inside(x, y, 184, 108, 48, 24)) { openVolume(); return; }
       uint8_t indices[8];
       const unsigned count = filteredMatches(m, indices);
       const unsigned pages = std::max(1U, (count + 1) / 2);
@@ -819,10 +857,7 @@ void touchAction(uint16_t x, uint16_t y, const ui::Model& m) {
     if(inside(x,y,8,150,108,36))previewIndex=(previewIndex+count-1)%count;
     else if(inside(x,y,124,150,108,36))previewIndex=(previewIndex+1)%count;
     else if(inside(x,y,8,204,224,40) && onAction)onAction(ui::Action::PreviewTone,int(previewIndex),"");
-    else if(hw::alertVolumeAdjustable() && inside(x,y,8,248,224,28)) {
-      hw::setAlertVolume(nextVolume(hw::alertVolume()));
-      hw::alertTone(1568,90); // Short preview at the new level.
-    }
+    else if(hw::alertVolumeAdjustable() && inside(x,y,8,248,224,28)) openVolume();
     else if(inside(x,y,8,280,224,32))setPage(Page::Settings);
   } else if(page==Page::MeshSettings) {
     for(unsigned i=0;i<ui::mesh_settings::FieldCount;++i)if(inside(x,y,8,65+int(i)*30,224,27)) {
@@ -893,6 +928,7 @@ void touchAction(uint16_t x, uint16_t y, const ui::Model& m) {
 
 void back() {
   if(powerDialog) { powerDialog=false; fullClearNeeded=true; dirty=true; return; }
+  if(volumeDialog) { closeVolume(); return; }
   if(page==Page::Recon && reconFilterOpen) { closeReconFilter(); focusIndex=0; dirty=true; return; }
   if (page == Page::Keyboard) { eraseInput(); setPage(messageEditor?Page::Messages:Page::Credentials);messageEditor=false; }
   else if(page==Page::Messages)messageBack();
@@ -916,6 +952,10 @@ size_t focusTargets(const ui::Model& m, Rect targets[MAX_TARGETS]) {
     if(!m.shutting_down) { add(16,215,98,32); add(126,215,98,32); }
     return count;
   }
+  if(volumeDialog) {
+    for(const Rect& r:{VOLUME_DOWN,VOLUME_DONE,VOLUME_UP}) add(r.x,r.y,r.w,r.h);
+    return count;
+  }
   if (page == Page::Home) {
     add(8, 84, 224, 52); add(8, 146, 224, 52); add(8, 208, 224, 34);
     add(8,246,224,28);
@@ -936,6 +976,7 @@ size_t focusTargets(const ui::Model& m, Rect targets[MAX_TARGETS]) {
       return count;
     } else {
       add(8, 78, 168, 26); add(184, 78, 48, 26);
+      if (hw::alertVolumeAdjustable()) add(184, 108, 48, 24);
       uint8_t indices[8];
       const unsigned countMatches = filteredMatches(m, indices);
       const unsigned pages = std::max(1U, (countMatches + 1) / 2);
@@ -1021,7 +1062,7 @@ void begin(Handler handler) {
   wasPressed = false;
   touchReleasePending = false; touchReleasedAt = 0;
   page = Page::Home; settingsParent = Page::Home;
-  powerDialog=false; onboardingShown=false; regionOnboarding=false;
+  powerDialog=false; volumeDialog=false; onboardingShown=false; regionOnboarding=false;
   tab = 0; reconFilter = 0; reconPage = 0; reconFilterOpen = false;
   meshField=meshChoice=0;
   messageState=ui::messages::State{};messagePage=0;messageEditor=false;
@@ -1138,6 +1179,7 @@ void tick(const Model& model) {
   else if (page == Page::Regions) regions(model);
   else drawKeyboard();
   if(powerDialog || model.shutting_down) powerPopup(model);
+  else if(volumeDialog) volumePopup();
   drawFocus(model);
   batteryIndicator(battery);
   gfx().endWrite();

@@ -30,6 +30,7 @@ void paint(const ui::Model& model) {
   else if(page==Page::Recon)recon(model);
   else if(page==Page::MeshSettings)meshSettings(model);
   else meshChoices(model);
+  if(volumeDialog)volumePopup();
   drawFocus(model);
 }
 void capture(const char* directory,const char* name,const ui::Model& model) {
@@ -176,6 +177,24 @@ bool textOverlaps() {
   }
   return false;
 }
+void volumeSliderChecks(const char* output,const ui::Model& m,const char* preview) {
+  const auto before=sent.size();
+  expect(volumeDialog&&screenHas("ALERT VOLUME")&&screenHas("75%"),"volume button opens the slider");
+  {Rect targets[MAX_TARGETS];expect(focusTargets(m,targets)==3,"slider focuses only - / DONE / +");}
+  capture(output,preview,m);
+  hw::hostToneHz=0;tap(SLIDER_X+SLIDER_W,SLIDER_Y,m);expect(hw::alertVolume()==100&&screenHas("100%")&&hw::hostToneHz,"tapping the track end sets 100% with a preview");
+  tap(SLIDER_X,SLIDER_Y,m);expect(hw::alertVolume()==10,"tapping the track start sets the minimum");
+  tap(SLIDER_X+SLIDER_W/2,SLIDER_Y,m);expect(hw::alertVolume()==55,"tapping mid-track sets the middle level");
+  tap(VOLUME_UP.x+5,VOLUME_UP.y+5,m);expect(hw::alertVolume()==65,"+ raises the volume");
+  tap(VOLUME_DOWN.x+5,VOLUME_DOWN.y+5,m);tap(VOLUME_DOWN.x+5,VOLUME_DOWN.y+5,m);expect(hw::alertVolume()==45,"- lowers the volume");
+  for(int i=0;i<12;++i)tap(VOLUME_DOWN.x+5,VOLUME_DOWN.y+5,m);expect(hw::alertVolume()==10,"volume never drops below the minimum");
+  tap(20,60,m);expect(volumeDialog,"taps outside the slider do not reach the page beneath");
+  press(hw::Back,m);expect(!volumeDialog,"Back closes the slider");
+  hw::setAlertVolume(75);
+  if(page==Page::Recon)tap(208,120,m);else tap(100,262,m);
+  expect(volumeDialog&&screenHas("75%"),"the slider reopens at the saved level");tap(VOLUME_DONE.x+5,VOLUME_DONE.y+5,m);
+  expect(!volumeDialog&&sent.size()==before,"DONE closes the slider without app actions");
+}
 void reconFilterChecks(const char* output,ui::Model m,const char* preview) {
   using tunnel::recon::Category;
   std::strcpy(m.recon_recent[0],"Flock camera");m.recon_categories[0]=uint8_t(Category::Flock);
@@ -218,11 +237,17 @@ int main(int argc,char** argv) {
   expect(previewIndex==0,"gallery wraps to siren");
   if(hw::alertVolumeAdjustable()) {
     expect(screenHas("VOLUME: 75%"),"codec boards show alert volume");
-    const auto beforeVolume=sent.size();
-    for(uint8_t level:{100,25,50,75}) {tap(100,262,model);expect(hw::alertVolume()==level&&screenHas("VOLUME: ")&&hw::hostToneHz,"volume cycles with a preview tone");}
-    expect(sent.size()==beforeVolume,"volume changes emit no app action");
+    tap(100,262,model);volumeSliderChecks(output,model,"volume-slider");
+    expect(page==Page::AlertSounds,"closing the slider returns to Alert sounds");
   } else expect(!screenHas("VOLUME:"),"boards without a codec hide alert volume");
   press(hw::Back,model);sent.clear();
+  setPage(Page::Recon);paint(model);
+  if(hw::alertVolumeAdjustable()) {
+    expect(screenHas("VOLUME")&&!textOverlaps(),"Recon shows VOLUME beneath MUTE");capture(output,"recon-volume-button",model);
+    tap(208,120,model);volumeSliderChecks(output,model,"recon-volume-slider");
+    expect(page==Page::Recon,"closing the slider returns to Recon");
+  } else expect(!screenHas("VOLUME"),"boards without a codec hide the Recon volume button");
+  sent.clear();
   setPage(Page::Settings);tap(100,218,model);
   expect(page==Page::MeshSettings && sent.empty(),"Settings touch opens mesh configuration without a mode change");capture(output,"mesh-settings",model);
   tap(100,77,model);expect(page==Page::MeshChoice && meshField==ui::mesh_settings::Protocol,"protocol chooser reachable by touch");
